@@ -2356,6 +2356,23 @@ function catalogoItem(categoria, slug){
   return null;
 }
 function ignoraTalla(categoria){ return categoria === "complemento" || categoria === "antidoping"; }
+function empresaEfectivaInventario(categoria, tipo, talla, estado, empresaDeseada){
+  // Compatibilidad con el inventario que ya tenías cargado antes de dividir
+  // Chamarras/Playeras/Camisola por empresa: mientras no exista ningún
+  // renglón YA dividido (con empresa asignada) para esa prenda+talla+estado,
+  // se sigue usando el stock viejo compartido (empresa vacía), para no
+  // bloquear vales solo porque todavía no se ha repartido manualmente.
+  // En cuanto tú agregues el primer renglón con empresa para esa combinación
+  // exacta, a partir de ahí sí se exige que cada empresa tenga su propio stock.
+  if(!empresaDeseada) return "";
+  for(var i=0;i<state.uniformeInventario.length;i++){
+    var it = state.uniformeInventario[i];
+    if(it.categoria === categoria && it.tipo === tipo && (ignoraTalla(categoria) || it.talla === talla) && (it.estado || "NUEVO") === estado && it.empresa){
+      return empresaDeseada;
+    }
+  }
+  return "";
+}
 function inventarioDisponible(categoria, tipo, talla, estado, empresa){
   var total = 0;
   for(var i=0;i<state.uniformeInventario.length;i++){
@@ -3098,7 +3115,7 @@ function wireValeForm(el, e){
     var talla = tallaInput ? tallaInput.value.trim().toUpperCase() : ((fija && fija.tallaFija) || "");
     var estadoSel = el.querySelector('[data-vale-estado="'+slug+'"]');
     var estado = estadoSel ? estadoSel.value : "NUEVO";
-    var empresaFiltro = (fija && fija.porEmpresa) ? e.empresa : "";
+    var empresaFiltro = (fija && fija.porEmpresa) ? empresaEfectivaInventario(categoria, slug, talla, estado, e.empresa) : "";
     var disp = inventarioDisponible(categoria, slug, talla, estado, empresaFiltro);
     span.textContent = "(" + disp + " " + (estado==="USADO"?"usado":"nuevo") + (disp === 1 ? "" : "s") + " disponible" + (disp === 1 ? "" : "s") + ")";
   }
@@ -3142,7 +3159,7 @@ function wireValeForm(el, e){
         var estado = estadoSel ? estadoSel.value : "NUEVO";
         if(!talla){ alert("Indica la talla de: " + it.nombre); return; }
         if(cantidad <= 0){ alert("Indica una cantidad válida para: " + it.nombre); return; }
-        var empresaItem = it.porEmpresa ? e.empresa : "";
+        var empresaItem = it.porEmpresa ? empresaEfectivaInventario("uniforme", it.slug, talla, estado, e.empresa) : "";
         var disp = inventarioDisponible("uniforme", it.slug, talla, estado, empresaItem);
         if(cantidad > disp){ faltantes.push(it.nombre + (empresaItem ? (" [" + empresaItem + "]") : "") + " (talla " + talla + ", " + (estado==="USADO"?"usado":"nuevo") + "): pediste " + cantidad + ", disponibles " + disp); }
         seleccion[it.slug] = { talla: talla, cantidad: cantidad, bordado: bordado, estado: estado };
