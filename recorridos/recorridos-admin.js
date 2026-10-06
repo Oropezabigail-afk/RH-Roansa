@@ -347,16 +347,14 @@
   function coordTexto(s){ return (typeof s.lat === "number" && typeof s.lng === "number") ? (s.lat.toFixed(6) + ", " + s.lng.toFixed(6)) : ""; }
   function tabServicios(){
     var body = $("ra-body");
-    var h = '<div class="note-box">Captura la <b>dirección</b> de la oficina (punto de salida) y de cada servicio, y da clic en <b>Ubicar</b>: la app obtiene las coordenadas con OpenStreetMap. Revisa con <b>Ver en mapa</b> que el punto sea el correcto; si no, pega las coordenadas o un link largo de Google Maps en el campo Coordenadas. Los supervisores solo ven la ruta de los servicios con ubicación.</div>';
+    var h = '<div class="note-box">Los servicios se dan de alta en <b>Ventas</b> (al cerrar un cliente) y aquí solo se revisa su ubicación. Captura la <b>dirección</b> de la oficina (punto de salida) y de cada servicio, y da clic en <b>Ubicar</b>: la app obtiene las coordenadas con OpenStreetMap. Revisa con <b>Ver en mapa</b> que el punto sea el correcto; si no, pega las coordenadas o un link largo de Google Maps en el campo Coordenadas. Los supervisores solo ven la ruta de los servicios con ubicación.</div>';
     h += '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px;">' +
-      '<button class="btn small" id="sv-importar">Importar servicios desde las áreas de mis empleados</button>' +
       '<button class="btn secondary small" id="sv-nuevo">+ Agregar servicio</button>' +
       (RA.servicios.some(function(s){ return s.es_oficina; }) ? '' : '<button class="btn secondary small" id="sv-oficina">+ Agregar oficina (salida)</button>') +
       '<button class="btn blue small" id="sv-ubicar-todos">Ubicar todos los que faltan</button></div>';
     h += '<div id="sv-estado" style="font-size:13px;color:#2e9e4c;margin-bottom:10px;min-height:18px;"></div>';
     h += '<div class="panel-box" id="sv-tabla">' + tablaServiciosHTML() + '</div>';
     body.innerHTML = h;
-    $("sv-importar").addEventListener("click", importarDesdeEmpleados);
     $("sv-nuevo").addEventListener("click", function(){ agregarFila(false); });
     var bo = $("sv-oficina"); if(bo) bo.addEventListener("click", function(){ agregarFila(true); });
     $("sv-ubicar-todos").addEventListener("click", ubicarTodos);
@@ -374,7 +372,7 @@
       '<td style="padding:8px 4px;white-space:nowrap;"><button class="btn secondary small" data-a="ubicar">Ubicar</button> <button class="btn secondary small" data-a="mapa">Ver en mapa</button> <button class="btn small" data-a="guardar">Guardar</button></td></tr>';
   }
   function tablaServiciosHTML(){
-    if(!RA.servicios.length){ return '<div class="empty-msg">Aún no hay servicios. Usa "Importar servicios desde las áreas de mis empleados".</div>'; }
+    if(!RA.servicios.length){ return '<div class="empty-msg">Aún no hay servicios. Se dan de alta solos cuando un vendedor cierra un cliente en Ventas (también puedes agregar uno con "+ Agregar servicio").</div>'; }
     var lista = RA.servicios.slice().sort(function(a,b){ return (b.es_oficina ? 1 : 0) - (a.es_oficina ? 1 : 0) || String(a.nombre).localeCompare(String(b.nombre)); });
     var h = '<div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;font-size:13.5px;"><tr style="text-align:left;color:#777;font-size:12px;"><th style="padding:6px 4px;">Servicio</th><th>Dirección</th><th>Coordenadas</th><th style="text-align:center;">Activo</th><th></th></tr>';
     lista.forEach(function(s){ h += filaHTML(s); });
@@ -460,23 +458,5 @@
     var tr = RA.host.querySelector('tr[data-sid="' + s.id + '"]'); if(tr) tr.scrollIntoView({ block: "center" });
     msg("Captura el nombre y la dirección, da Ubicar y luego Guardar.", false);
   }
-  function importarDesdeEmpleados(){
-    var existentes = {}; RA.servicios.forEach(function(s){ existentes[RC.normNombre(s.nombre)] = 1; });
-    var nuevos = {}, emps = (root.state && state.employees) || [];
-    emps.forEach(function(e){
-      if(e.status !== "Activo") return;
-      var a = String(e.area || "").trim(); if(!a) return;
-      var k = RC.normNombre(a);
-      if(!existentes[k] && !nuevos[k]) nuevos[k] = a;
-    });
-    var filas = Object.keys(nuevos).map(function(k){ return { id: nuevoId(), nombre: nuevos[k], es_oficina: false, activo: true }; });
-    if(!filas.length){ msg("Todas las áreas de tus empleados activos ya están en la lista.", false); return; }
-    if(!confirm("Se agregarán " + filas.length + " servicios tomados del campo Área de tus empleados activos. ¿Continuar?")) return;
-    sb.from("servicios").insert(filas).then(function(r){
-      if(r.error){ msg("No se pudo importar: " + r.error.message, true); return; }
-      return cargarServicios().then(function(){ tabServicios(); msg(filas.length + " servicios importados. Ahora captura la dirección de cada uno y da Ubicar.", false); });
-    });
-  }
-
   root.RecAdmin = { render: render };
 })(window);

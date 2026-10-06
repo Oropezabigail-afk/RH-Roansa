@@ -1343,7 +1343,7 @@ function renderEmpleadosView(el){
   html += '<div class="toolbar">';
   html += '<input type="text" id="empSearch" placeholder="Buscar por nombre...">';
   html += '<select id="empFiltroEmpresa"><option value="">Todas las empresas</option><option value="ROANSA">ROANSA</option><option value="SPG">SPG</option></select>';
-  html += '<select id="empFiltroArea"><option value="">Todas las áreas</option>';
+  html += '<select id="empFiltroArea"><option value="">Todos los servicios</option>';
   for(i=0;i<areas.length;i++){ html += '<option value="'+esc(areas[i])+'">'+esc(areas[i])+'</option>'; }
   html += '</select>';
   html += '<select id="empFiltroStatus"><option value="">Todos los status</option><option value="Activo">Activo</option><option value="Baja">Baja</option></select>';
@@ -1525,11 +1525,7 @@ function fichaEditFormHTML(e){
   html += '<option value="SPG" '+(e.empresa==="SPG"?"selected":"")+'>SPG</option>';
   html += '</select></div>';
   html += efField("puesto", "Puesto", "text", e.puesto);
-  if((state.servicios || []).length){
-    html += '<div class="form-field"><label>Área / Servicio</label><select id="ef_area">'+opcionesServicioHTML(e.area)+'</select></div>';
-  } else {
-    html += efField("area", "Área / Servicio", "text", e.area);
-  }
+  html += '<div class="form-field"><label>SERVICIO</label><select id="ef_area">'+opcionesServicioHTML(e.area)+'</select>'+((state.servicios || []).length ? '' : '<div style="font-size:11.5px;color:#b9770e;margin-top:3px;">Aún no hay servicios en el catálogo. Se dan de alta en Ventas al cerrar un cliente.</div>')+'</div>';
   html += '<div class="form-field"><label>Estatus</label><select id="ef_status">';
   html += '<option value="Activo" '+(e.status==="Activo"?"selected":"")+'>Activo</option>';
   html += '<option value="Baja" '+(e.status==="Baja"?"selected":"")+'>Baja</option>';
@@ -1788,11 +1784,7 @@ function altaStep1HTML(){
   html += formField("nombres", "Nombre(s)", "text", d.nombres);
   html += formField("apellidos", "Apellidos", "text", d.apellidos);
   html += formField("puesto", "Puesto", "text", d.puesto);
-  if((state.servicios || []).length){
-    html += '<div class="form-field"><label>Área / Servicio</label><select id="alta_area">'+opcionesServicioHTML(d.area)+'</select></div>';
-  } else {
-    html += formField("area", "Área", "text", d.area);
-  }
+  html += '<div class="form-field"><label>SERVICIO</label><select id="alta_area">'+opcionesServicioHTML(d.area)+'</select>'+((state.servicios || []).length ? '' : '<div style="font-size:11.5px;color:#b9770e;margin-top:3px;">Aún no hay servicios en el catálogo. Se dan de alta en Ventas al cerrar un cliente.</div>')+'</div>';
   html += formSelect("status", "Status", ["Activo","Baja"], d.status);
   html += formField("fecha_ingreso", "Fecha de ingreso", "date", d.fecha_ingreso);
   html += formField("fecha_nacimiento", "Fecha de nacimiento", "date", d.fecha_nacimiento);
@@ -1918,7 +1910,7 @@ function altaStep3HTML(){
   html += dlItem("Empresa", d.empresa);
   html += dlItem("Nombre", d.nombre);
   html += dlItem("Puesto", d.puesto);
-  html += dlItem("Área", d.area);
+  html += dlItem("Servicio", d.area);
   html += dlItem("Fecha de ingreso", fmtDate(d.fecha_ingreso));
   html += '</div>';
   var docsFaltantes = 0;
