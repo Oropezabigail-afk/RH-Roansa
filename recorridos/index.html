@@ -1,0 +1,1061 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#C0392B">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Recorridos">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>ROANSA · Recorridos</title>
+<style>
+:root{--red:#C0392B;--red-dark:#922B21;--green:#27AE60;--gold:#F39C12;--text:#2C3E50;--gray:#5D6D7E;--border:#E5E8E8;--bg:#F8F9FA;}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+html,body{margin:0;padding:0;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;font-size:15px;}
+#wrap{max-width:480px;margin:0 auto;min-height:100vh;background:var(--bg);position:relative;padding-bottom:78px;}
+.hdr{position:sticky;top:0;z-index:50;background:var(--red);color:#fff;display:flex;justify-content:space-between;align-items:center;padding:10px 16px;padding-top:calc(10px + env(safe-area-inset-top));box-shadow:0 2px 6px rgba(0,0,0,.2);}
+.hdr b{font-size:18px;letter-spacing:1px;display:block;line-height:1.1;}
+.hdr small{font-size:10px;letter-spacing:1.5px;text-transform:uppercase;opacity:.9;}
+.hdr .fecha{font-size:12px;text-align:right;opacity:.95;}
+.screen{display:none;padding:14px;}
+h2{margin:6px 0 10px;font-size:18px;}
+h3{margin:14px 0 8px;font-size:15px;}
+.card{background:#fff;border:1px solid var(--border);border-radius:12px;padding:14px;margin-bottom:12px;box-shadow:0 1px 4px rgba(0,0,0,.05);}
+.hero{background:linear-gradient(135deg,var(--red),var(--red-dark));color:#fff;border-radius:12px;padding:16px;margin-bottom:12px;}
+.hero h2{margin:0 0 4px;font-size:20px;}
+.hero p{margin:0;font-size:13px;opacity:.92;}
+.btn{display:block;width:100%;border:none;border-radius:10px;padding:13px 14px;font-size:15px;font-weight:700;cursor:pointer;text-align:center;text-decoration:none;color:#fff;background:var(--text);margin-top:8px;}
+.btn.red{background:var(--red);} .btn.green{background:var(--green);} .btn.gold{background:var(--gold);color:#222;}
+.btn.ghost{background:#fff;color:var(--text);border:1px solid var(--border);}
+.btn.mini{display:inline-block;width:auto;padding:8px 12px;font-size:13px;margin:0;}
+.btn:disabled{opacity:.55;cursor:default;}
+.field{margin-bottom:12px;} .field label{display:block;font-size:12px;font-weight:700;color:var(--gray);margin-bottom:4px;text-transform:uppercase;letter-spacing:.4px;}
+input[type=text],input[type=password],input[type=email],input[type=time],input[type=number],input[type=date],select,textarea{width:100%;padding:11px 12px;border:1px solid var(--border);border-radius:9px;font-size:15px;background:#fff;color:var(--text);font-family:inherit;}
+textarea{resize:vertical;min-height:70px;}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
+.row3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;}
+.note{font-size:12.5px;color:var(--gray);line-height:1.4;}
+.err{color:var(--red);font-size:13px;margin:8px 0;min-height:16px;}
+.pill{display:inline-block;font-size:11px;font-weight:700;padding:3px 8px;border-radius:999px;background:#eef1f2;color:var(--gray);margin-right:4px;}
+.pill.ok{background:#e6f6ec;color:#1e8a4c;} .pill.warn{background:#fff3df;color:#b9770e;} .pill.red{background:#fbe5e2;color:var(--red);}
+/* login */
+#screen-login{position:fixed;inset:0;z-index:9999;background:#1a1a1a;padding:0;overflow:auto;}
+.login-box{max-width:380px;margin:8vh auto 0;padding:24px;background:#262626;border-radius:16px;}
+.login-logo{background:#fff;border-radius:12px;padding:12px 16px;display:flex;justify-content:center;margin-bottom:12px;}
+.login-sub{color:#cfcfcf;text-align:center;margin:0 0 16px;font-size:14px;}
+.login-box input{background:#333;color:#fff;border-color:#444;margin-bottom:10px;}
+/* ruta */
+.stop{display:flex;gap:10px;align-items:flex-start;background:#fff;border:1px solid var(--border);border-left:5px solid var(--red);border-radius:12px;padding:12px;margin-bottom:10px;}
+.stop.done{border-left-color:var(--green);background:#f3fbf6;}
+.stop.later{border-left-color:#bbb;background:#f3f3f3;color:#888;}
+.stop .num{min-width:30px;height:30px;border-radius:50%;background:var(--red);color:#fff;font-weight:800;display:flex;align-items:center;justify-content:center;font-size:14px;}
+.stop.done .num{background:var(--green);} .stop.later .num{background:#bbb;}
+.stop-main{flex:1;min-width:0;} .stop-name{font-weight:800;font-size:15px;} .stop-sub{font-size:12.5px;color:var(--gray);margin:2px 0 6px;}
+.stop-act{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;}
+.svc-row{display:flex;gap:10px;align-items:center;padding:9px 0;border-bottom:1px solid var(--border);}
+.svc-row:last-child{border-bottom:none;} .svc-row input{width:20px;height:20px;} .svc-row .sn{flex:1;font-weight:600;} .svc-row .sd{font-size:12px;color:var(--gray);}
+.opt-big{display:block;width:100%;text-align:left;background:#fff;border:2px solid var(--border);border-radius:14px;padding:16px;margin-bottom:12px;cursor:pointer;font-family:inherit;color:var(--text);}
+.opt-big b{display:block;font-size:17px;margin-bottom:4px;} .opt-big span{font-size:13px;color:var(--gray);}
+.opt-big:active{border-color:var(--red);}
+/* formulario */
+.prog{position:sticky;top:54px;z-index:40;background:#fff;border-bottom:1px solid var(--border);padding:8px 14px;margin:-14px -14px 12px;}
+.prog .bar{height:8px;background:#eee;border-radius:99px;overflow:hidden;margin-top:6px;} .prog .bar div{height:100%;background:var(--gold);width:0;transition:width .3s;}
+.prog .lbl{display:flex;justify-content:space-between;font-size:12px;color:var(--gray);font-weight:700;}
+.sec-title{font-size:19px;font-weight:800;margin:4px 0 12px;}
+.item{background:#fff;border:1px solid var(--border);border-radius:12px;padding:12px;margin-bottom:10px;}
+.item .it-t{font-weight:700;} .item .it-d{font-size:12.5px;color:var(--gray);margin:2px 0 8px;}
+.ans-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px;}
+.ans-btn{border:2px solid var(--border);background:#fff;border-radius:9px;padding:10px 4px;font-weight:700;font-size:13px;color:var(--gray);cursor:pointer;font-family:inherit;}
+.ans-btn.s-ok{background:var(--green);border-color:var(--green);color:#fff;} .ans-btn.s-prev{background:var(--gold);border-color:var(--gold);color:#222;}
+.ans-btn.s-atn{background:var(--red);border-color:var(--red);color:#fff;} .ans-btn.s-na{background:var(--gray);border-color:var(--gray);color:#fff;}
+.item textarea{margin-top:8px;min-height:60px;}
+.foto-box{background:#fff;border:2px dashed #cfd5d8;border-radius:12px;padding:14px;margin:14px 0;text-align:center;}
+.foto-box.has{border-color:var(--green);border-style:solid;}
+.foto-box img{max-width:100%;max-height:240px;border-radius:8px;margin-bottom:6px;object-fit:contain;}
+.foto-box b{display:block;margin-bottom:2px;} .foto-box .note{margin-bottom:8px;}
+/* reporte */
+.rep-head{background:#1f2a35;color:#fff;border-radius:12px;padding:14px;margin-bottom:12px;}
+.rep-head h2{color:var(--gold);margin:0 0 6px;font-size:18px;} .rep-head div{font-size:13px;opacity:.95;}
+.metrics{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px;}
+.metric{background:#fff;border:1px solid var(--border);border-radius:12px;padding:12px;text-align:center;} .metric .v{font-size:26px;font-weight:800;} .metric .l{font-size:11.5px;color:var(--gray);}
+.rsec{background:#fff;border:1px solid var(--border);border-radius:12px;margin-bottom:10px;overflow:hidden;}
+.rsec-h{background:#1f2a35;color:#fff;padding:9px 12px;display:flex;justify-content:space-between;align-items:center;font-weight:700;font-size:14px;}
+.rsec-h .bd{padding:2px 10px;border-radius:99px;font-size:12px;}
+.rsec-bar{height:5px;background:#eee;} .rsec-bar div{height:100%;}
+.ritem{padding:8px 12px;border-bottom:1px solid #f0f2f3;font-size:13.5px;display:flex;justify-content:space-between;gap:8px;}
+.ritem:last-child{border-bottom:none;} .ritem .ra{font-weight:800;white-space:nowrap;}
+.robs{padding:6px 12px 8px;font-size:12.5px;background:#fff8f0;color:#7a5014;font-style:italic;border-bottom:1px solid #f0f2f3;}
+.fotos-ev img{width:100%;border-radius:10px;margin-bottom:8px;object-fit:contain;max-height:360px;background:#f0f0f0;}
+canvas.firma{width:100%;height:150px;border:2px solid #cfd5d8;border-radius:10px;background:#fff;touch-action:none;}
+canvas.firma.signed{border-color:var(--green);}
+.stars{display:flex;gap:6px;} .stars button{flex:1;border:2px solid var(--border);background:#fff;border-radius:9px;padding:10px 0;font-size:18px;cursor:pointer;} .stars button.on{background:var(--gold);border-color:var(--gold);}
+/* nav inferior */
+#bottomnav{position:fixed;bottom:0;left:0;right:0;z-index:60;display:none;}
+#bottomnav .in{max-width:480px;margin:0 auto;background:#fff;border-top:1px solid var(--border);display:grid;grid-template-columns:1fr 1fr 1fr;padding-bottom:env(safe-area-inset-bottom);}
+#bottomnav button{border:none;background:#fff;padding:12px 4px;font-size:12px;font-weight:700;color:var(--gray);font-family:inherit;} #bottomnav button.on{color:var(--red);}
+#bottomnav button span{display:block;font-size:19px;margin-bottom:2px;}
+#toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#222;color:#fff;padding:10px 16px;border-radius:99px;font-size:13px;z-index:10000;display:none;max-width:90%;text-align:center;}
+.banner{background:#1f2a35;color:#fff;border-radius:12px;padding:12px;margin-bottom:12px;font-size:13.5px;}
+.banner .btns{display:flex;gap:8px;margin-top:8px;} .banner .btns button{flex:1;border:none;border-radius:8px;padding:9px;font-weight:700;font-family:inherit;}
+#offline{display:none;background:#b9770e;color:#fff;text-align:center;font-size:12px;padding:6px;}
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div id="hdrbox" style="display:none;">
+    <header class="hdr"><div><b>ROANSA</b><small>Seguridad Privada</small></div><div class="fecha" id="hdr-fecha"></div></header>
+    <div id="offline">Sin conexión. Puedes seguir llenando; guarda cuando vuelvas a tener señal.</div>
+  </div>
+
+  <section id="screen-login" class="screen">
+    <div class="login-box">
+      <div class="login-logo" id="login-logo"></div>
+      <p class="login-sub">Supervisión · ROANSA</p>
+      <input type="email" id="login-email" placeholder="Correo" autocomplete="username" autocapitalize="none">
+      <input type="password" id="login-password" placeholder="Contraseña" autocomplete="current-password">
+      <button class="btn red" id="login-btn" style="margin-top:4px;">Entrar</button>
+      <div class="err" id="login-error" style="color:#ff8a80;"></div>
+      <div id="instalar-box" style="display:none;"><button class="btn ghost" id="btn-instalar">Instalar app en el celular</button></div>
+      <p class="note" id="ios-tip" style="color:#9a9a9a;display:none;text-align:center;">En iPhone: toca el botón Compartir y elige &quot;Agregar a pantalla de inicio&quot;.</p>
+    </div>
+  </section>
+
+  <section id="screen-home" class="screen"></section>
+  <section id="screen-plan" class="screen"></section>
+  <section id="screen-parada" class="screen"></section>
+  <section id="screen-guardia" class="screen"></section>
+  <section id="screen-form" class="screen"></section>
+  <section id="screen-report" class="screen"></section>
+  <section id="screen-bitacora" class="screen"></section>
+  <section id="screen-hist" class="screen"></section>
+</div>
+
+<nav id="bottomnav"><div class="in">
+  <button data-nav="home" class="on"><span>🗺️</span>Mi ruta</button>
+  <button data-nav="hist"><span>📋</span>Historial</button>
+  <button data-nav="salir"><span>🚪</span>Salir</button>
+</div></nav>
+<div id="toast"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="recorridos-comun.js"></script>
+<script src="recorridos-pdf.js"></script>
+<script>
+/* =========================================================
+   ROANSA · Recorridos (app del supervisor)
+   ========================================================= */
+var SUPABASE_URL = "https://pwhjjyugrazlnpovwbht.supabase.co";
+var SUPABASE_ANON_KEY = "sb_publishable_0BdErsGnzrjuobZBXyobEA_S_sKHtTZ";
+var sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+var S = {
+  perfil: null, servicios: [], oficina: null, guardias: [], ultimas: {},
+  ruta: null, hoy: RC.fechaLocalHoy(), form: null, bit: null, ctx: null,
+  radar: null, firmas: {}, plan: null, histTab: "sup", backTo: "home", guardado: false
+};
+var SECCIONES = RC.SECCIONES;
+
+/* ---------- utilidades ---------- */
+function q(id){ return document.getElementById(id); }
+function esc(s){ return String(s == null ? "" : s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;"); }
+function uid(){
+  if(window.crypto && crypto.randomUUID) return crypto.randomUUID();
+  return "id" + Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+}
+function horaAhora(){ var d = new Date(); return ("0" + d.getHours()).slice(-2) + ":" + ("0" + d.getMinutes()).slice(-2); }
+function toast(msg){
+  var t = q("toast"); t.textContent = msg; t.style.display = "block";
+  clearTimeout(toast._t); toast._t = setTimeout(function(){ t.style.display = "none"; }, 2800);
+}
+function fmtFechaCorta(iso){
+  var d = new Date(iso); if(isNaN(d.getTime())) return "";
+  var m = ["ene","feb","mar","abr","may","jun","jul","ago","sep","oct","nov","dic"];
+  return d.getDate() + " " + m[d.getMonth()] + " " + d.getFullYear() + " · " + ("0" + d.getHours()).slice(-2) + ":" + ("0" + d.getMinutes()).slice(-2);
+}
+function fmtDiaLargo(){
+  var d = new Date(); var dias = ["Domingo","Lunes","Martes","Miércoles","Jueves","Viernes","Sábado"];
+  var m = ["ene","feb","mar","abr","may","jun","jul","ago","sep","oct","nov","dic"];
+  return dias[d.getDay()] + " " + d.getDate() + " " + m[d.getMonth()];
+}
+function logoSVG(size){
+  return '<svg width="'+size+'" height="'+size+'" viewBox="0 0 140 140"><polygon points="35,20 105,20 70,70" fill="#c8202f"/><polygon points="10,70 35,20 70,70" fill="#c9c9c9"/><polygon points="35,120 10,70 70,70" fill="#c8202f"/><polygon points="105,120 35,120 70,70" fill="#c9c9c9"/></svg>';
+}
+function logoFull(size){
+  return '<div style="display:flex;align-items:center;gap:10px;">' + logoSVG(size) +
+    '<div style="line-height:1.05;"><div style="font-weight:800;font-size:'+Math.round(size*0.5)+'px;letter-spacing:1px;"><span style="color:#c8202f;">ROA</span><span style="color:#231f20;">NSA</span></div>' +
+    '<div style="font-size:'+Math.round(size*0.19)+'px;color:#5a5a5a;letter-spacing:1.5px;">SEGURIDAD PRIVADA</div></div></div>';
+}
+
+var PANTALLAS_SIN_NAV = { login:1, form:1, report:1, bitacora:1, guardia:1 };
+function showScreen(name){
+  var all = document.querySelectorAll(".screen");
+  for(var i=0;i<all.length;i++){ all[i].style.display = "none"; all[i].classList.remove("active"); }
+  var el = q("screen-" + name);
+  el.style.display = "block"; el.classList.add("active");
+  q("hdrbox").style.display = name === "login" ? "none" : "block";
+  q("bottomnav").style.display = PANTALLAS_SIN_NAV[name] ? "none" : "block";
+  var navKey = (name === "hist") ? "hist" : "home";
+  var bs = document.querySelectorAll("#bottomnav button[data-nav]");
+  for(var j=0;j<bs.length;j++){ bs[j].classList.toggle("on", bs[j].getAttribute("data-nav") === navKey); }
+  window.scrollTo(0, 0);
+}
+
+/* ---------- imágenes ---------- */
+function comprimirImagen(file, maxLado, calidad){
+  return new Promise(function(resolve, reject){
+    var fr = new FileReader();
+    fr.onload = function(){
+      var img = new Image();
+      img.onload = function(){
+        var w = img.naturalWidth, h = img.naturalHeight;
+        var k = Math.min(1, maxLado / Math.max(w, h));
+        var cv = document.createElement("canvas");
+        cv.width = Math.round(w * k); cv.height = Math.round(h * k);
+        cv.getContext("2d").drawImage(img, 0, 0, cv.width, cv.height);
+        resolve(cv.toDataURL("image/jpeg", calidad));
+      };
+      img.onerror = reject; img.src = fr.result;
+    };
+    fr.onerror = reject; fr.readAsDataURL(file);
+  });
+}
+function dimsDeDataUrl(data){
+  return new Promise(function(resolve){
+    var img = new Image();
+    img.onload = function(){ resolve({ w: img.naturalWidth, h: img.naturalHeight }); };
+    img.onerror = function(){ resolve({ w: 4, h: 3 }); };
+    img.src = data;
+  });
+}
+function urlADataUrl(url){
+  return fetch(url).then(function(r){ return r.blob(); }).then(function(b){
+    return new Promise(function(resolve){ var fr = new FileReader(); fr.onload = function(){ resolve(fr.result); }; fr.readAsDataURL(b); });
+  });
+}
+function dataUrlABlob(data){ return fetch(data).then(function(r){ return r.blob(); }); }
+
+/* ---------- sesión ---------- */
+function initLogin(){
+  q("login-logo").innerHTML = logoFull(44);
+  q("login-btn").addEventListener("click", tryLogin);
+  q("login-password").addEventListener("keydown", function(e){ if(e.key === "Enter") tryLogin(); });
+  q("login-email").addEventListener("keydown", function(e){ if(e.key === "Enter") tryLogin(); });
+  var esIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
+  var standalone = (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) || window.navigator.standalone;
+  if(esIOS && !standalone) q("ios-tip").style.display = "block";
+  window.addEventListener("beforeinstallprompt", function(e){
+    e.preventDefault(); S.installEvt = e; q("instalar-box").style.display = "block";
+  });
+  q("btn-instalar").addEventListener("click", function(){
+    if(S.installEvt){ S.installEvt.prompt(); S.installEvt = null; q("instalar-box").style.display = "none"; }
+  });
+  sb.auth.getSession().then(function(res){
+    var s = res.data && res.data.session;
+    if(s && s.user) entrar(s.user); else showScreen("login");
+  }).catch(function(){ showScreen("login"); });
+}
+function tryLogin(){
+  var email = q("login-email").value.trim(), pass = q("login-password").value;
+  q("login-error").textContent = "";
+  if(!email || !pass){ q("login-error").textContent = "Captura tu correo y tu contraseña."; return; }
+  var btn = q("login-btn"); btn.disabled = true; btn.textContent = "Entrando...";
+  sb.auth.signInWithPassword({ email: email, password: pass }).then(function(res){
+    btn.disabled = false; btn.textContent = "Entrar";
+    if(res.error){ q("login-error").textContent = "Correo o contraseña incorrectos."; q("login-password").value = ""; return; }
+    entrar(res.data.user);
+  }).catch(function(){
+    btn.disabled = false; btn.textContent = "Entrar";
+    q("login-error").textContent = "No se pudo conectar. Revisa tu internet.";
+  });
+}
+function entrar(user){
+  sb.from("profiles").select("nombre,rol").eq("id", user.id).single().then(function(res){
+    if(res.error || !res.data){
+      q("login-error").textContent = "Tu cuenta no tiene perfil en el sistema. Contacta a la administradora.";
+      showScreen("login"); sb.auth.signOut(); return;
+    }
+    if(res.data.rol !== "supervisor" && res.data.rol !== "administrador"){
+      q("login-error").textContent = "Tu cuenta no tiene acceso a la app de recorridos.";
+      showScreen("login"); sb.auth.signOut(); return;
+    }
+    S.perfil = { id: user.id, nombre: res.data.nombre || user.email, rol: res.data.rol };
+    q("hdr-fecha").innerHTML = esc(fmtDiaLargo()) + "<br>" + esc(S.perfil.nombre);
+    showScreen("home");
+    q("screen-home").innerHTML = '<div class="card note">Cargando tu ruta...</div>';
+    cargarDatos().then(function(){ renderHome(); });
+  }).catch(function(){
+    q("login-error").textContent = "No se pudo validar tu perfil. Revisa tu conexión.";
+    showScreen("login");
+  });
+}
+function salir(){ sb.auth.signOut().then(function(){ window.location.reload(); }); }
+
+function cargarDatos(){
+  var hoy = S.hoy = RC.fechaLocalHoy();
+  var pSer = sb.from("servicios").select("*").eq("activo", true).order("nombre").then(function(r){
+    if(r.error){ toast("No se pudieron cargar los servicios"); return; }
+    S.servicios = r.data || [];
+    S.oficina = null;
+    for(var i=0;i<S.servicios.length;i++){ if(S.servicios[i].es_oficina){ S.oficina = S.servicios[i]; } }
+  });
+  var pGua = sb.rpc("guardias_para_supervision").then(function(r){
+    if(r.error){ toast("No se pudo cargar la lista de guardias"); return; }
+    S.guardias = r.data || [];
+  });
+  var pUlt = sb.rpc("ultima_visita_por_servicio").then(function(r){
+    S.ultimas = {};
+    if(r.error || !r.data) return;
+    for(var i=0;i<r.data.length;i++){ S.ultimas[r.data[i].servicio_id] = r.data[i].ultima; }
+  });
+  var pRuta = sb.from("rutas").select("*").eq("supervisor_id", S.perfil.id).eq("fecha", hoy).maybeSingle().then(function(r){
+    S.ruta = (r && r.data) ? r.data : null;
+  });
+  return Promise.all([pSer, pGua, pUlt, pRuta]).catch(function(){ toast("Error al cargar datos"); });
+}
+
+/* ---------- progreso guardado (autoguardado) ---------- */
+function progKey(){ return "roansa_prog_" + (S.perfil ? S.perfil.id : "x"); }
+function guardarProgreso(){
+  if(!S.form || !S.perfil) return;
+  try{ localStorage.setItem(progKey(), JSON.stringify({ form: S.form, ts: Date.now() })); }catch(e){}
+}
+function limpiarProgreso(){ try{ localStorage.removeItem(progKey()); }catch(e){} }
+function leerProgreso(){
+  try{
+    var raw = localStorage.getItem(progKey()); if(!raw) return null;
+    var o = JSON.parse(raw);
+    if(!o || !o.form || (Date.now() - o.ts) > 12*3600*1000){ limpiarProgreso(); return null; }
+    return o;
+  }catch(e){ return null; }
+}
+
+/* =========================================================
+   MI RUTA (inicio)
+   ========================================================= */
+function paradasOrdenadas(){
+  var p = (S.ruta && S.ruta.paradas) ? S.ruta.paradas.slice() : [];
+  p.sort(function(a,b){ return (a.orden || 999) - (b.orden || 999); });
+  return p;
+}
+function renderHome(){
+  var el = q("screen-home"), h = "";
+  var prog = leerProgreso();
+  if(prog){
+    h += '<div class="banner">Tienes una supervisión sin terminar en <b>' + esc(prog.form.servicio_nombre) + '</b> (' + esc(prog.form.guardia_nombre) + ').' +
+      '<div class="btns"><button style="background:var(--gold);" id="prog-seguir">Continuar</button><button style="background:#fff;" id="prog-descartar">Descartar</button></div></div>';
+  }
+  if(!S.oficina){
+    h += '<div class="card"><b>Falta configurar la oficina</b><p class="note">La administración debe capturar la dirección de la oficina (punto de salida) y de cada servicio en la app de RH, sección Recorridos → Servicios.</p></div>';
+  }
+  if(!S.ruta){
+    h += '<div class="hero"><h2>Mi ruta de hoy</h2><p>' + esc(fmtDiaLargo()) + ' · Aún no armas tu ruta.</p></div>';
+    h += '<div class="card"><p class="note" style="margin-top:0;">Elige los servicios que quieres visitar y la app te arma el orden con menos traslado, de 9:00 a 16:00, saliendo de la oficina.</p>' +
+         '<button class="btn red" id="btn-armar">Armar mi ruta de hoy</button></div>';
+    el.innerHTML = h; wireHome(); return;
+  }
+  var pars = paradasOrdenadas();
+  var activas = pars.filter(function(p){ return p.estado !== "aplazado"; });
+  var hechas = activas.filter(function(p){ return p.estado === "visitado"; }).length;
+  var pend = activas.filter(function(p){ return p.estado === "pendiente"; });
+  var fin = activas.length ? activas[activas.length - 1].salida : "--:--";
+  h += '<div class="hero"><h2>Mi ruta de hoy</h2><p>' + esc(fmtDiaLargo()) + ' · ' + hechas + ' de ' + activas.length + ' visitas · termina ≈ ' + esc(fin) + '</p></div>';
+  if(pend.length && S.oficina){
+    var origen = hechas === 0 ? { lat: S.oficina.lat, lng: S.oficina.lng } : null;
+    var links = RC.linksGoogleMaps(origen, pend);
+    for(var l=0;l<links.length;l++){
+      h += '<a class="btn red" target="_blank" rel="noopener" href="' + esc(links[l]) + '">🗺️ Abrir ruta en Google Maps' + (links.length > 1 ? ' (tramo ' + (l+1) + ')' : '') + '</a>';
+    }
+    h += '<p class="note" style="margin:6px 2px 12px;">Se abre Google Maps con todas las paradas pendientes en orden. Cuando termines una visita, regresa a esta app para marcarla.</p>';
+  }
+  for(var i=0;i<activas.length;i++){
+    var p = activas[i], done = p.estado === "visitado";
+    h += '<div class="stop' + (done ? ' done' : '') + '"><div class="num">' + (done ? '✓' : esc(p.orden)) + '</div><div class="stop-main">' +
+      '<div class="stop-name">' + esc(p.nombre) + '</div>' +
+      '<div class="stop-sub">' + esc(p.llegada) + ' – ' + esc(p.salida) + (p.traslado_min ? ' · ' + esc(p.traslado_min) + ' min de traslado' : '') + '</div>';
+    if(done){
+      var vs = p.visitas || [];
+      for(var v=0;v<vs.length;v++){ h += '<span class="pill ok">' + (vs[v].tipo === "supervision" ? 'Supervisión' : 'Bitácora') + ' ' + esc(vs[v].hora || '') + '</span>'; }
+    }
+    h += '<div class="stop-act"><a class="btn mini ghost" target="_blank" rel="noopener" href="' + esc(RC.linkNavegarA(p)) + '">Navegar</a>' +
+      '<button class="btn mini red" data-parada="' + esc(p.servicio_id) + '">' + (done ? 'Otra visita' : 'Visitar') + '</button></div></div></div>';
+  }
+  var aplaz = pars.filter(function(p){ return p.estado === "aplazado"; });
+  if(aplaz.length){
+    h += '<h3>No caben hoy</h3>';
+    for(var a=0;a<aplaz.length;a++){ h += '<div class="stop later"><div class="num">–</div><div class="stop-main"><div class="stop-name">' + esc(aplaz[a].nombre) + '</div><div class="stop-sub">Queda pendiente para otro día</div></div></div>'; }
+  }
+  h += '<div class="card" style="margin-top:14px;"><button class="btn ghost" id="btn-recalc" style="margin-top:0;">↻ Recalcular pendientes desde ahora</button>';
+  if(hechas === 0){ h += '<button class="btn ghost" id="btn-rehacer">Rehacer mi ruta</button>'; }
+  h += '</div>';
+  el.innerHTML = h; wireHome();
+}
+function wireHome(){
+  var el = q("screen-home");
+  var b = q("btn-armar"); if(b) b.addEventListener("click", abrirPlan);
+  var seg = q("prog-seguir"); if(seg) seg.addEventListener("click", reanudarProgreso);
+  var des = q("prog-descartar"); if(des) des.addEventListener("click", function(){ if(confirm("¿Descartar la supervisión sin terminar?")){ limpiarProgreso(); S.form = null; renderHome(); } });
+  var rc = q("btn-recalc"); if(rc) rc.addEventListener("click", recalcularPendientes);
+  var rh = q("btn-rehacer"); if(rh) rh.addEventListener("click", function(){ if(confirm("Se reemplazará tu ruta de hoy. ¿Continuar?")) abrirPlan(); });
+  var bs = el.querySelectorAll("[data-parada]");
+  for(var i=0;i<bs.length;i++){ bs[i].addEventListener("click", function(){ abrirParada(this.getAttribute("data-parada")); }); }
+}
+
+/* ---------- armar ruta ---------- */
+function abrirPlan(){
+  if(!S.oficina || typeof S.oficina.lat !== "number"){ alert("La oficina aún no tiene ubicación. Pide a la administración que la capture en la app de RH."); return; }
+  var el = q("screen-plan");
+  var h = '<h2>Armar mi ruta de hoy</h2>';
+  h += '<div class="card"><div class="row3">' +
+    '<div class="field"><label>Salida</label><input type="time" id="pl-ini" value="09:00"></div>' +
+    '<div class="field"><label>Fin</label><input type="time" id="pl-fin" value="16:00"></div>' +
+    '<div class="field"><label>Min/visita</label><input type="number" id="pl-dur" value="60" min="15" step="5"></div></div>' +
+    '<p class="note" style="margin:0;">Sales de: <b>' + esc(S.oficina.nombre) + '</b></p></div>';
+  h += '<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;"><b>Servicios a visitar</b><span><button class="btn mini ghost" id="pl-todos">Todos</button> <button class="btn mini ghost" id="pl-ninguno">Ninguno</button></span></div>' +
+    '<p class="note">Si eliges más de los que caben en el horario, la app prioriza los más cercanos y los que llevan más días sin visita.</p><div id="pl-lista">';
+  var svc = S.servicios.filter(function(s){ return !s.es_oficina; });
+  for(var i=0;i<svc.length;i++){
+    var s = svc[i], tiene = typeof s.lat === "number" && typeof s.lng === "number";
+    var dias = S.ultimas[s.id] ? RC.diasDesde(S.ultimas[s.id], S.hoy) : null;
+    var txt = !tiene ? 'Sin ubicación (pide a administración que la capture)' : (dias === null ? 'Sin visitas registradas' : (dias === 0 ? 'Visitado hoy' : 'Última visita hace ' + dias + ' día(s)'));
+    h += '<label class="svc-row"><input type="checkbox" data-svc="' + esc(s.id) + '" ' + (tiene ? 'checked' : 'disabled') + '><div class="sn">' + esc(s.nombre) + '<div class="sd">' + esc(txt) + '</div></div></label>';
+  }
+  if(!svc.length){ h += '<p class="note">No hay servicios capturados todavía.</p>'; }
+  h += '</div></div>';
+  h += '<button class="btn red" id="pl-calc">Calcular ruta</button><button class="btn ghost" id="pl-cancel">Cancelar</button><div id="pl-prev"></div>';
+  el.innerHTML = h;
+  showScreen("plan");
+  q("pl-todos").addEventListener("click", function(){ marcarTodos(true); });
+  q("pl-ninguno").addEventListener("click", function(){ marcarTodos(false); });
+  q("pl-calc").addEventListener("click", calcularRuta);
+  q("pl-cancel").addEventListener("click", function(){ showScreen("home"); renderHome(); });
+}
+function marcarTodos(v){
+  var cs = q("pl-lista").querySelectorAll("input[data-svc]");
+  for(var i=0;i<cs.length;i++){ if(!cs[i].disabled) cs[i].checked = v; }
+}
+function calcularRuta(){
+  var ids = [], cs = q("pl-lista").querySelectorAll("input[data-svc]");
+  for(var i=0;i<cs.length;i++){ if(cs[i].checked) ids.push(cs[i].getAttribute("data-svc")); }
+  if(!ids.length){ alert("Elige al menos un servicio."); return; }
+  var cands = [];
+  for(var k=0;k<S.servicios.length;k++){
+    var s = S.servicios[k];
+    if(ids.indexOf(s.id) === -1) continue;
+    cands.push({ id: s.id, nombre: s.nombre, lat: s.lat, lng: s.lng, diasSinVisita: S.ultimas[s.id] ? RC.diasDesde(S.ultimas[s.id], S.hoy) : 999 });
+  }
+  var opts = { inicio: q("pl-ini").value || "09:00", fin: q("pl-fin").value || "16:00", duracionMin: parseInt(q("pl-dur").value, 10) || 60 };
+  var plan = RC.planearRuta({ origen: { lat: S.oficina.lat, lng: S.oficina.lng }, candidatos: cands, inicio: opts.inicio, fin: opts.fin, duracionMin: opts.duracionMin, priorizarAtrasados: true });
+  S.plan = { opts: opts, plan: plan };
+  var h = '<h3>Ruta propuesta</h3>';
+  if(!plan.paradas.length){ h += '<div class="card note">Ningún servicio cabe en ese horario. Amplía la hora de fin o reduce los minutos por visita.</div>'; q("pl-prev").innerHTML = h; return; }
+  var totalViaje = 0;
+  for(var p=0;p<plan.paradas.length;p++){
+    var pa = plan.paradas[p]; totalViaje += pa.traslado_min;
+    h += '<div class="stop"><div class="num">' + pa.orden + '</div><div class="stop-main"><div class="stop-name">' + esc(pa.nombre) + '</div><div class="stop-sub">' + esc(pa.llegada) + ' – ' + esc(pa.salida) + ' · ' + pa.traslado_min + ' min de traslado</div></div></div>';
+  }
+  h += '<p class="note">Traslado total estimado: ' + totalViaje + ' min. Los tiempos son aproximados; Google Maps te dará el tiempo real.</p>';
+  if(plan.pendientes.length){ h += '<p class="note"><b>No caben hoy:</b> ' + esc(plan.pendientes.map(function(x){ return x.nombre; }).join(", ")) + '</p>'; }
+  h += '<button class="btn green" id="pl-ok">Confirmar ruta</button>';
+  q("pl-prev").innerHTML = h;
+  q("pl-ok").addEventListener("click", confirmarRuta);
+}
+function filaRuta(paradas){
+  return {
+    id: (S.ruta && S.ruta.id) ? S.ruta.id : uid(),
+    supervisor_id: S.perfil.id, supervisor_nombre: S.perfil.nombre, fecha: S.hoy,
+    hora_inicio: (S.plan && S.plan.opts.inicio) || (S.ruta && S.ruta.hora_inicio) || "09:00",
+    hora_fin: (S.plan && S.plan.opts.fin) || (S.ruta && S.ruta.hora_fin) || "16:00",
+    duracion_min: (S.plan && S.plan.opts.duracionMin) || (S.ruta && S.ruta.duracion_min) || 60,
+    paradas: paradas, updated_at: new Date().toISOString()
+  };
+}
+function guardarRuta(fila){
+  return sb.from("rutas").upsert(fila, { onConflict: "supervisor_id,fecha" }).select().single().then(function(r){
+    if(r.error){ return { ok: false, error: r.error.message }; }
+    S.ruta = r.data; return { ok: true };
+  }, function(err){ return { ok: false, error: (err && err.message) || String(err) }; });
+}
+function confirmarRuta(){
+  var plan = S.plan.plan;
+  var aplaz = plan.pendientes.map(function(x){ return { servicio_id: x.id, nombre: x.nombre, lat: x.lat, lng: x.lng, estado: "aplazado", visitas: [] }; });
+  var btn = q("pl-ok"); btn.disabled = true; btn.textContent = "Guardando...";
+  guardarRuta(filaRuta(plan.paradas.concat(aplaz))).then(function(r){
+    if(!r.ok){ btn.disabled = false; btn.textContent = "Confirmar ruta"; alert("No se pudo guardar la ruta: " + r.error); return; }
+    S.plan = null; toast("Ruta guardada"); showScreen("home"); renderHome();
+  });
+}
+function recalcularPendientes(){
+  var pars = paradasOrdenadas();
+  var visit = pars.filter(function(p){ return p.estado === "visitado"; });
+  var pend = pars.filter(function(p){ return p.estado !== "visitado"; });
+  if(!pend.length){ toast("No hay pendientes"); return; }
+  var origen = { lat: S.oficina.lat, lng: S.oficina.lng };
+  if(visit.length){
+    var ult = visit.slice().sort(function(a,b){ return String(a.check_at || "") < String(b.check_at || "") ? 1 : -1; })[0];
+    origen = { lat: ult.lat, lng: ult.lng };
+  }
+  var ahora = RC.hhmmAMin(horaAhora()); ahora = Math.ceil(ahora / 5) * 5;
+  var inicio = Math.max(ahora, RC.hhmmAMin(S.ruta.hora_inicio));
+  var cands = pend.map(function(p){ return { id: p.servicio_id, nombre: p.nombre, lat: p.lat, lng: p.lng, diasSinVisita: S.ultimas[p.servicio_id] ? RC.diasDesde(S.ultimas[p.servicio_id], S.hoy) : 999 }; });
+  var plan = RC.planearRuta({ origen: origen, candidatos: cands, inicio: RC.minAHhmm(inicio), fin: S.ruta.hora_fin, duracionMin: S.ruta.duracion_min, priorizarAtrasados: true });
+  var n = visit.length;
+  plan.paradas.forEach(function(p){ p.orden = ++n; });
+  var aplaz = plan.pendientes.map(function(x){ return { servicio_id: x.id, nombre: x.nombre, lat: x.lat, lng: x.lng, estado: "aplazado", visitas: [] }; });
+  S.plan = null;
+  guardarRuta(filaRuta(visit.concat(plan.paradas, aplaz))).then(function(r){
+    if(!r.ok){ alert("No se pudo recalcular: " + r.error); return; }
+    toast("Ruta recalculada"); renderHome();
+  });
+}
+
+/* ---------- parada ---------- */
+function servicioPorId(id){ for(var i=0;i<S.servicios.length;i++){ if(S.servicios[i].id === id) return S.servicios[i]; } return null; }
+function abrirParada(servicioId){
+  var s = servicioPorId(servicioId);
+  var p = null, pars = paradasOrdenadas();
+  for(var i=0;i<pars.length;i++){ if(pars[i].servicio_id === servicioId) p = pars[i]; }
+  if(!s && !p){ return; }
+  var nombre = s ? s.nombre : p.nombre;
+  S.ctx = { servicio_id: servicioId, servicio_nombre: nombre, ruta_id: S.ruta ? S.ruta.id : null };
+  var h = '<a class="btn mini ghost" id="pa-back" style="margin-bottom:10px;">← Mi ruta</a>';
+  h += '<div class="hero"><h2>' + esc(nombre) + '</h2><p>' + esc((s && s.direccion) || '') + '</p></div>';
+  h += '<a class="btn ghost" target="_blank" rel="noopener" href="' + esc(RC.linkNavegarA(p || s)) + '" style="margin:0 0 12px;">🗺️ Navegar a este servicio</a>';
+  h += '<h3>¿Cuál es el motivo de tu visita?</h3>';
+  h += '<button class="opt-big" id="op-sup"><b>🛡️ Supervisión al guardia</b><span>Checklist de uniforme, equipo, caseta, bitácora, accesos, recorridos y protocolos, con fotos y reporte en PDF.</span></button>';
+  h += '<button class="opt-big" id="op-bit"><b>📝 Bitácora con cliente</b><span>Registro de la reunión o visita con el contacto del cliente: motivo, comentarios y acuerdos.</span></button>';
+  if(p && p.visitas && p.visitas.length){
+    h += '<h3>Visitas registradas hoy aquí</h3>';
+    for(var v=0;v<p.visitas.length;v++){ h += '<span class="pill ok">' + (p.visitas[v].tipo === "supervision" ? 'Supervisión' : 'Bitácora') + ' ' + esc(p.visitas[v].hora || '') + '</span>'; }
+  }
+  q("screen-parada").innerHTML = h;
+  showScreen("parada");
+  q("pa-back").addEventListener("click", function(){ showScreen("home"); renderHome(); });
+  q("op-sup").addEventListener("click", abrirSeleccionGuardia);
+  q("op-bit").addEventListener("click", iniciarBitacora);
+}
+
+/* =========================================================
+   SUPERVISIÓN AL GUARDIA
+   ========================================================= */
+function opcionesGuardias(filtro){
+  var base = RC.normNombre(S.ctx.servicio_nombre), f = RC.normNombre(filtro || "");
+  var propios = [], otros = [];
+  for(var i=0;i<S.guardias.length;i++){
+    var g = S.guardias[i];
+    if(f && RC.normNombre(g.nombre).indexOf(f) === -1) continue;
+    var a = RC.normNombre(g.area);
+    if(a && (a === base || a.indexOf(base) !== -1 || base.indexOf(a) !== -1)) propios.push(g); else otros.push(g);
+  }
+  var h = '<option value="">Selecciona al guardia...</option>';
+  if(propios.length){ h += '<optgroup label="De este servicio">'; propios.forEach(function(g){ h += '<option value="' + esc(g.id) + '">' + esc(g.nombre) + '</option>'; }); h += '</optgroup>'; }
+  if(otros.length){ h += '<optgroup label="Otros empleados">'; otros.forEach(function(g){ h += '<option value="' + esc(g.id) + '">' + esc(g.nombre) + (g.area ? ' (' + esc(g.area) + ')' : '') + '</option>'; }); h += '</optgroup>'; }
+  return h;
+}
+function abrirSeleccionGuardia(){
+  var h = '<a class="btn mini ghost" id="gu-back" style="margin-bottom:10px;">← Volver</a>';
+  h += '<div class="hero"><h2>Supervisión al guardia</h2><p>' + esc(S.ctx.servicio_nombre) + '</p></div>';
+  h += '<div class="card"><div class="field"><label>Buscar guardia</label><input type="text" id="gu-buscar" placeholder="Escribe parte del nombre"></div>' +
+    '<div class="field"><label>Guardia</label><select id="gu-sel">' + opcionesGuardias("") + '</select></div>' +
+    '<p class="note">La lista sale de los empleados dados de alta en RH. Si no aparece, debe registrarse primero en la app de RH.</p>' +
+    '<button class="btn red" id="gu-ini">Iniciar supervisión →</button></div>';
+  q("screen-guardia").innerHTML = h;
+  showScreen("guardia");
+  q("gu-back").addEventListener("click", function(){ abrirParada(S.ctx.servicio_id); });
+  q("gu-buscar").addEventListener("input", function(){ q("gu-sel").innerHTML = opcionesGuardias(this.value); });
+  q("gu-ini").addEventListener("click", function(){
+    var id = q("gu-sel").value;
+    if(!id){ alert("Selecciona al guardia."); return; }
+    var g = null; for(var i=0;i<S.guardias.length;i++){ if(S.guardias[i].id === id) g = S.guardias[i]; }
+    iniciarFormulario(g);
+  });
+}
+function iniciarFormulario(g){
+  S.form = {
+    servicio_id: S.ctx.servicio_id, servicio_nombre: S.ctx.servicio_nombre, ruta_id: S.ctx.ruta_id,
+    empleado_id: g.id, guardia_nombre: g.nombre, step: 0, answers: {}, notes: {}, fotos: {}, obs_general: "",
+    iniciado: new Date().toISOString()
+  };
+  S.guardado = false;
+  guardarProgreso(); renderStep(); showScreen("form");
+}
+function reanudarProgreso(){
+  var p = leerProgreso(); if(!p) return;
+  S.form = p.form;
+  S.ctx = { servicio_id: S.form.servicio_id, servicio_nombre: S.form.servicio_nombre, ruta_id: S.form.ruta_id };
+  S.guardado = false;
+  if(S.form.step >= SECCIONES.length){ mostrarReporte(); } else { renderStep(); showScreen("form"); }
+}
+function renderStep(){
+  var f = S.form, sec = SECCIONES[f.step], total = SECCIONES.length;
+  var pct = Math.round((f.step / total) * 100);
+  var h = '<div class="prog"><div class="lbl"><span>Sección ' + (f.step + 1) + ' de ' + total + '</span><span>' + pct + '%</span></div><div class="bar"><div style="width:' + pct + '%"></div></div></div>';
+  h += '<div class="note" style="margin-bottom:4px;">' + esc(f.servicio_nombre) + ' · Guardia: <b>' + esc(f.guardia_nombre) + '</b></div>';
+  h += '<div class="sec-title">' + sec.icon + ' ' + esc(sec.title) + '</div>';
+  for(var i=0;i<sec.items.length;i++){
+    var it = sec.items[i], a = f.answers[it.id];
+    h += '<div class="item"><div class="it-t">' + esc(it.t) + '</div>' + (it.d ? '<div class="it-d">' + esc(it.d) + '</div>' : '<div style="height:6px"></div>') + '<div class="ans-grid">';
+    var keys = [["ok","✓ OK"],["prev","⚠ Prevención"],["atn","✗ Atención"],["na","— N/A"]];
+    for(var k=0;k<keys.length;k++){
+      h += '<button class="ans-btn' + (a === keys[k][0] ? ' s-' + keys[k][0] : '') + '" data-id="' + it.id + '" data-v="' + keys[k][0] + '">' + keys[k][1] + '</button>';
+    }
+    h += '</div>';
+    if(a === "prev" || a === "atn"){
+      h += '<textarea data-nota="' + it.id + '" placeholder="Observación (¿qué se detectó?)">' + esc(f.notes[it.id] || "") + '</textarea>';
+    }
+    h += '</div>';
+  }
+  if(sec.foto){
+    var src = f.fotos[sec.foto.key];
+    h += '<div class="foto-box' + (src ? ' has' : '') + '">' + (src ? '<img src="' + src + '" alt="foto">' : '') +
+      '<b>📸 ' + esc(sec.foto.titulo) + '</b><div class="note">' + esc(sec.foto.sub) + '</div>' +
+      '<input type="file" accept="image/*" capture="environment" id="input-' + sec.foto.key + '" data-foto="' + sec.foto.key + '" style="display:none;">' +
+      '<button class="btn ' + (src ? 'ghost' : 'dark') + '" data-tomar="' + sec.foto.key + '">' + (src ? '✓ Foto tomada — toca para cambiar' : 'Tomar foto') + '</button></div>';
+  }
+  h += '<button class="btn red" id="st-next">' + (f.step === total - 1 ? 'Terminar y ver reporte →' : 'Siguiente →') + '</button>';
+  h += '<button class="btn ghost" id="st-prev">' + (f.step === 0 ? 'Cancelar supervisión' : '← Sección anterior') + '</button>';
+  q("screen-form").innerHTML = h;
+  var el = q("screen-form");
+  var bs = el.querySelectorAll(".ans-btn");
+  for(var b=0;b<bs.length;b++){
+    bs[b].addEventListener("click", function(){
+      S.form.answers[this.getAttribute("data-id")] = this.getAttribute("data-v");
+      guardarProgreso();
+      var y = window.scrollY; renderStep(); window.scrollTo(0, y);
+    });
+  }
+  var ns = el.querySelectorAll("textarea[data-nota]");
+  for(var n=0;n<ns.length;n++){
+    ns[n].addEventListener("input", function(){ S.form.notes[this.getAttribute("data-nota")] = this.value; });
+    ns[n].addEventListener("change", guardarProgreso);
+  }
+  var tm = el.querySelectorAll("[data-tomar]");
+  for(var t=0;t<tm.length;t++){ tm[t].addEventListener("click", function(){ q("input-" + this.getAttribute("data-tomar")).click(); }); }
+  var fi = el.querySelectorAll("input[data-foto]");
+  for(var fx=0;fx<fi.length;fx++){ fi[fx].addEventListener("change", function(){ guardarFoto(this.getAttribute("data-foto"), this); }); }
+  q("st-next").addEventListener("click", siguientePaso);
+  q("st-prev").addEventListener("click", pasoAnterior);
+}
+function guardarFoto(key, input){
+  if(!input.files || !input.files[0]) return;
+  comprimirImagen(input.files[0], 1280, 0.75).then(function(data){
+    S.form.fotos[key] = data; guardarProgreso();
+    var y = window.scrollY; renderStep(); window.scrollTo(0, y);
+  }).catch(function(){ toast("No se pudo procesar la foto"); });
+}
+function siguientePaso(){
+  var f = S.form, sec = SECCIONES[f.step], faltan = 0;
+  for(var i=0;i<sec.items.length;i++){ if(!f.answers[sec.items[i].id]) faltan++; }
+  if(faltan){ alert("Responde todos los indicadores de esta sección (faltan " + faltan + ")."); return; }
+  f.step++;
+  guardarProgreso();
+  if(f.step >= SECCIONES.length){ mostrarReporte(); } else { renderStep(); window.scrollTo(0, 0); }
+}
+function pasoAnterior(){
+  var f = S.form;
+  if(f.step === 0){
+    if(confirm("¿Cancelar esta supervisión? Se perderá lo capturado.")){ limpiarProgreso(); S.form = null; abrirParada(S.ctx.servicio_id); }
+    return;
+  }
+  f.step--; guardarProgreso(); renderStep(); window.scrollTo(0, 0);
+}
+
+/* ---------- firma (canvas) ---------- */
+function initFirma(id){
+  var cv = q(id); if(!cv) return;
+  var rect = cv.getBoundingClientRect();
+  cv.width = Math.round((rect.width || 300) * 2); cv.height = 300;
+  var ctx = cv.getContext("2d");
+  ctx.lineWidth = 3.5; ctx.lineCap = "round"; ctx.lineJoin = "round"; ctx.strokeStyle = "#111";
+  var st = { dibujando: false, trazos: false, confirmada: false };
+  S.firmas[id] = st;
+  function pos(e){
+    var r = cv.getBoundingClientRect();
+    return { x: (e.clientX - r.left) * cv.width / r.width, y: (e.clientY - r.top) * cv.height / r.height };
+  }
+  cv.addEventListener("pointerdown", function(e){ e.preventDefault(); st.dibujando = true; var p = pos(e); ctx.beginPath(); ctx.moveTo(p.x, p.y); try{ cv.setPointerCapture(e.pointerId); }catch(x){} });
+  cv.addEventListener("pointermove", function(e){ if(!st.dibujando) return; e.preventDefault(); var p = pos(e); ctx.lineTo(p.x, p.y); ctx.stroke(); st.trazos = true; st.confirmada = false; cv.classList.remove("signed"); });
+  var fin = function(){ st.dibujando = false; };
+  cv.addEventListener("pointerup", fin); cv.addEventListener("pointercancel", fin); cv.addEventListener("pointerleave", fin);
+}
+function borrarFirma(id){
+  var cv = q(id); if(!cv) return;
+  cv.getContext("2d").clearRect(0, 0, cv.width, cv.height);
+  var st = S.firmas[id]; if(st){ st.trazos = false; st.confirmada = false; }
+  cv.classList.remove("signed");
+}
+function confirmarFirma(id){
+  var st = S.firmas[id];
+  if(!st || !st.trazos){ alert("Primero dibuja la firma."); return; }
+  st.confirmada = true; q(id).classList.add("signed"); toast("Firma confirmada");
+}
+function firmaDataUrl(id){
+  var st = S.firmas[id];
+  if(st && st.trazos && st.confirmada){ return q(id).toDataURL("image/png"); }
+  return null;
+}
+function bloqueFirmaHTML(id, titulo, nota){
+  return '<h3>' + esc(titulo) + '</h3><div class="card"><canvas id="' + id + '" class="firma"></canvas>' +
+    '<div class="row2"><button class="btn ghost" data-firma-borrar="' + id + '">Borrar</button><button class="btn green" data-firma-ok="' + id + '">✓ Confirmar firma</button></div>' +
+    (nota ? '<p class="note">' + esc(nota) + '</p>' : '') + '</div>';
+}
+function wireFirma(root, id){
+  initFirma(id);
+  var b = root.querySelector('[data-firma-borrar="' + id + '"]'); if(b) b.addEventListener("click", function(){ borrarFirma(id); });
+  var c = root.querySelector('[data-firma-ok="' + id + '"]'); if(c) c.addEventListener("click", function(){ confirmarFirma(id); });
+}
+
+/* ---------- reporte (dashboard) ---------- */
+var ETIQ = { ok:"OK", prev:"Prevención", atn:"Atención", na:"N/A" };
+var COLORES = { ok:"#27AE60", prev:"#F39C12", atn:"#C0392B", na:"#5D6D7E" };
+var LABEL_FOTO = { foto_uniforme:"Uniforme del guardia", foto_puesto:"Area de trabajo" };
+
+function mostrarReporte(){
+  var f = S.form;
+  var d = {
+    servicio: f.servicio_nombre, guardia: f.guardia_nombre, supervisor: S.perfil.nombre, fecha: f.iniciado || new Date().toISOString(),
+    scores: RC.calcularScores(f.answers), answers: f.answers, notes: f.notes, obs_general: f.obs_general || "",
+    fotos: Object.keys(f.fotos).map(function(k){ return { key: k, label: LABEL_FOTO[k] || k, src: f.fotos[k], data: f.fotos[k] }; }),
+    firmaSrc: null
+  };
+  S.reporteActual = d;
+  renderReporte(d, true);
+  showScreen("report");
+}
+function renderReporte(d, vivo){
+  var sc = d.scores, h = "";
+  h += '<div class="rep-head"><h2>Reporte de Supervisión</h2><div>' + esc(d.servicio) + ' · ' + esc(d.supervisor) + '</div><div>' + esc(RCPDF.fmtFechaLarga(d.fecha)) + '</div><div>Guardia: <b>' + esc(d.guardia) + '</b></div></div>';
+  h += '<div class="metrics">' +
+    '<div class="metric"><div class="v" style="color:' + RC.colorScore(sc.score) + '">' + sc.score + '%</div><div class="l">Calificación global</div></div>' +
+    '<div class="metric"><div class="v">' + sc.evaluados + '</div><div class="l">Indicadores evaluados</div></div>' +
+    '<div class="metric"><div class="v" style="color:var(--green)">' + sc.ok + '</div><div class="l">Satisfactorios</div></div>' +
+    '<div class="metric"><div class="v" style="color:var(--red)">' + sc.atencion + '</div><div class="l">Atención requerida</div></div></div>';
+  h += '<div class="card"><div style="height:260px;"><canvas id="radarCanvas"></canvas></div></div>';
+  for(var s=0;s<SECCIONES.length;s++){
+    var sec = SECCIONES[s], ss = sc.secciones[s].score, col = RC.colorScore(ss);
+    h += '<div class="rsec"><div class="rsec-h"><span>' + sec.icon + ' ' + esc(sec.title) + '</span><span class="bd" style="background:' + col + ';">' + ss + '%</span></div><div class="rsec-bar"><div style="width:' + ss + '%;background:' + col + ';"></div></div>';
+    for(var i=0;i<sec.items.length;i++){
+      var it = sec.items[i], a = d.answers ? d.answers[it.id] : null;
+      if(!a) continue;
+      h += '<div class="ritem"><span>' + esc(it.t) + '</span><span class="ra" style="color:' + COLORES[a] + ';">' + ETIQ[a] + '</span></div>';
+      var nota = d.notes ? d.notes[it.id] : "";
+      if(nota){ h += '<div class="robs">' + esc(nota) + '</div>'; }
+    }
+    h += '</div>';
+  }
+  h += '<h3>Observación general de la supervisión</h3>';
+  if(vivo){ h += '<textarea id="obs-general-supervision" placeholder="Comentarios generales (opcional)">' + esc(d.obs_general || "") + '</textarea>'; }
+  else { h += '<div class="card note" style="color:var(--text);">' + (d.obs_general ? esc(d.obs_general) : 'Sin observación general.') + '</div>'; }
+  if(d.fotos && d.fotos.length){
+    h += '<h3>Evidencia fotográfica</h3><div class="fotos-ev" id="fotos-evidencia">';
+    for(var f=0;f<d.fotos.length;f++){ h += '<div class="note" style="margin-bottom:3px;">' + esc(d.fotos[f].label) + '</div><img src="' + esc(d.fotos[f].src) + '" alt="evidencia">'; }
+    h += '</div>';
+  }
+  if(vivo){
+    h += bloqueFirmaHTML("firmaCanvas", "Firma de enterado (guardia)", "Opcional: pide al guardia que firme de enterado.");
+    h += '<button class="btn green" id="rep-guardar">✓ Guardar supervisión y marcar visita</button>';
+    h += '<button class="btn dark" id="rep-pdf">📄 Descargar reporte PDF</button>';
+    h += '<button class="btn ghost" id="rep-corregir">← Corregir respuestas</button>';
+  } else {
+    if(d.firmaSrc){ h += '<h3>Firma de enterado</h3><div class="card"><img src="' + esc(d.firmaSrc) + '" style="width:100%;max-height:160px;object-fit:contain;" alt="firma"></div>'; }
+    h += '<button class="btn dark" id="rep-pdf">📄 Descargar reporte PDF</button>';
+    h += '<button class="btn ghost" id="rep-volver">← Volver al historial</button>';
+  }
+  var el = q("screen-report"); el.innerHTML = h;
+  setTimeout(function(){ dibujarRadar(sc.secciones.map(function(x){ return x.score; })); }, 200);
+  if(vivo){
+    wireFirma(el, "firmaCanvas");
+    q("rep-guardar").addEventListener("click", guardarSupervision);
+    q("rep-corregir").addEventListener("click", function(){ S.form.step = SECCIONES.length - 1; renderStep(); showScreen("form"); });
+    var obs = q("obs-general-supervision");
+    obs.addEventListener("input", function(){ S.form.obs_general = this.value; S.reporteActual.obs_general = this.value; });
+    obs.addEventListener("change", guardarProgreso);
+  } else {
+    q("rep-volver").addEventListener("click", function(){ showScreen("hist"); renderHist(); });
+  }
+  q("rep-pdf").addEventListener("click", function(){ descargarReportePDF(d, vivo, this); });
+}
+function dibujarRadar(scores){
+  var cv = q("radarCanvas"); if(!cv || !window.Chart) return;
+  if(S.radar){ try{ S.radar.destroy(); }catch(e){} }
+  S.radar = new Chart(cv, {
+    type: "radar",
+    data: { labels: SECCIONES.map(function(s){ return s.title; }), datasets: [
+      { data: scores, fill: true, backgroundColor: "rgba(192,57,43,0.15)", borderColor: "#C0392B", pointRadius: 4 },
+      { data: scores.map(function(){ return 100; }), fill: false, borderColor: "#BDC3C7", borderDash: [5,5], pointRadius: 0 }
+    ]},
+    options: { responsive: true, maintainAspectRatio: false, scales: { r: { min: 0, max: 100, ticks: { display: false }, pointLabels: { font: { size: 10 } } } }, plugins: { legend: { display: false } } }
+  });
+}
+function descargarReportePDF(d, vivo, btn){
+  var original = btn.textContent; btn.disabled = true; btn.textContent = "Generando PDF...";
+  var obsEl = q("obs-general-supervision"); if(vivo && obsEl) d.obs_general = obsEl.value;
+  var fotosP = (d.fotos || []).map(function(ft){
+    var dataP = ft.data ? Promise.resolve(ft.data) : urlADataUrl(ft.src);
+    return dataP.then(function(data){ return dimsDeDataUrl(data).then(function(dm){ return { label: ft.label, data: data, w: dm.w, h: dm.h }; }); });
+  });
+  var firmaP = vivo ? Promise.resolve(firmaDataUrl("firmaCanvas")) : (d.firmaSrc ? urlADataUrl(d.firmaSrc) : Promise.resolve(null));
+  Promise.all([RCPDF.radarADataUrl(d.scores.secciones.map(function(x){ return x.score; })), Promise.all(fotosP), firmaP]).then(function(r){
+    var doc = RCPDF.generarPDF({ supervisor: d.supervisor, servicio: d.servicio, guardia: d.guardia, fecha: d.fecha, scores: d.scores, answers: d.answers, notes: d.notes, obs_general: d.obs_general },
+      { radar: r[0], fotos: r[1], firma: r[2] });
+    var nombre = "Supervision_" + d.servicio.replace(/[^a-zA-Z0-9]+/g, "_") + "_" + (d.fecha || "").slice(0, 10) + ".pdf";
+    RCPDF.descargarPDF(doc, nombre);
+  }).catch(function(e){ alert("No se pudo generar el PDF: " + (e && e.message ? e.message : e)); })
+    .then(function(){ btn.disabled = false; btn.textContent = original; });
+}
+
+/* ---------- guardar en Supabase ---------- */
+function subirArchivo(path, blob, tipo){
+  return sb.storage.from("documentos").upload(path, blob, { contentType: tipo, upsert: false }).then(function(r){
+    if(r.error) throw new Error(r.error.message);
+    return path;
+  });
+}
+function marcarVisita(servicioId, nombre, tipo, id){
+  var pars = (S.ruta && S.ruta.paradas) ? S.ruta.paradas.slice() : [];
+  var hallada = false;
+  for(var i=0;i<pars.length;i++){
+    if(pars[i].servicio_id === servicioId){
+      pars[i].estado = "visitado"; pars[i].check_at = new Date().toISOString();
+      pars[i].visitas = (pars[i].visitas || []).concat([{ tipo: tipo, id: id, hora: horaAhora() }]);
+      hallada = true;
+    }
+  }
+  if(!hallada){
+    var s = servicioPorId(servicioId) || {};
+    pars.push({ servicio_id: servicioId, nombre: nombre, lat: s.lat, lng: s.lng, orden: pars.length + 1, llegada: horaAhora(), salida: horaAhora(), traslado_min: 0, estado: "visitado", check_at: new Date().toISOString(), visitas: [{ tipo: tipo, id: id, hora: horaAhora() }] });
+  }
+  S.plan = null;
+  return guardarRuta(filaRuta(pars));
+}
+function guardarSupervision(){
+  var f = S.form, btn = q("rep-guardar");
+  if(S.guardado){ showScreen("home"); renderHome(); return; }
+  var obsEl = q("obs-general-supervision"); if(obsEl) f.obs_general = obsEl.value;
+  var sc = RC.calcularScores(f.answers);
+  var id = uid(), dia = RC.fechaLocalHoy();
+  var base = "recorridos/" + S.perfil.id + "/" + dia + "/" + id;
+  btn.disabled = true; btn.textContent = "Guardando...";
+  var subidas = [];
+  var fotosPaths = {};
+  Object.keys(f.fotos).forEach(function(k){
+    subidas.push(dataUrlABlob(f.fotos[k]).then(function(b){ return subirArchivo(base + "_" + k + ".jpg", b, "image/jpeg"); }).then(function(p){ fotosPaths[k] = p; }));
+  });
+  var firma = firmaDataUrl("firmaCanvas"), firmaPath = null;
+  if(firma){ subidas.push(dataUrlABlob(firma).then(function(b){ return subirArchivo(base + "_firma.png", b, "image/png"); }).then(function(p){ firmaPath = p; })); }
+  Promise.all(subidas).then(function(){
+    return sb.from("supervisiones").insert({
+      id: id, ruta_id: f.ruta_id, servicio_id: f.servicio_id, servicio_nombre: f.servicio_nombre,
+      supervisor_id: S.perfil.id, supervisor_nombre: S.perfil.nombre, empleado_id: f.empleado_id, guardia_nombre: f.guardia_nombre,
+      fecha: new Date().toISOString(), fecha_dia: dia, score: sc.score, ok: sc.ok, prevencion: sc.prevencion, atencion: sc.atencion,
+      section_scores: sc.secciones, answers: f.answers, notes: f.notes, obs_general: f.obs_general || "", fotos: fotosPaths, firma_path: firmaPath
+    });
+  }).then(function(r){
+    if(r.error) throw new Error(r.error.message);
+    S.ultimas[f.servicio_id] = dia;
+    return marcarVisita(f.servicio_id, f.servicio_nombre, "supervision", id);
+  }).then(function(r){
+    S.guardado = true; limpiarProgreso();
+    btn.disabled = false; btn.textContent = "← Volver a mi ruta";
+    toast(r && r.ok === false ? "Guardado, pero no se pudo marcar el check: " + r.error : "Visita registrada ✓");
+  }).catch(function(e){
+    btn.disabled = false; btn.textContent = "✓ Guardar supervisión y marcar visita";
+    alert("No se pudo guardar: " + (e && e.message ? e.message : e) + "\n\nTus respuestas siguen guardadas en el teléfono. Revisa tu conexión y vuelve a intentar.");
+  });
+}
+
+/* =========================================================
+   BITÁCORA CON CLIENTE
+   ========================================================= */
+var MOTIVOS = ["Seguimiento del servicio","Queja o inconformidad","Solicitud del cliente","Reporte de incidente","Revisión de contrato / renovación","Presentación de personal","Otro"];
+function iniciarBitacora(){
+  S.bit = { servicio_id: S.ctx.servicio_id, servicio_nombre: S.ctx.servicio_nombre, ruta_id: S.ctx.ruta_id, calificacion: 0, fotos: [], iniciado: new Date().toISOString() };
+  S.guardado = false;
+  var h = '<a class="btn mini ghost" id="bi-back" style="margin-bottom:10px;">← Volver</a>';
+  h += '<div class="hero"><h2>Bitácora con cliente</h2><p>' + esc(S.bit.servicio_nombre) + '</p></div>';
+  h += '<div class="card"><div class="field"><label>Nombre del contacto del cliente</label><input type="text" id="bi-contacto"></div>' +
+    '<div class="field"><label>Puesto</label><input type="text" id="bi-puesto"></div>' +
+    '<div class="field"><label>Motivo de la visita</label><select id="bi-motivo">' + MOTIVOS.map(function(m){ return '<option>' + esc(m) + '</option>'; }).join("") + '</select></div>' +
+    '<div class="field"><label>Comentarios del cliente</label><textarea id="bi-coment" placeholder="Qué comentó o solicitó el cliente"></textarea></div>' +
+    '<div class="field"><label>Acuerdos / seguimiento</label><textarea id="bi-acuerdos" placeholder="Compromisos, responsables y fechas"></textarea></div>' +
+    '<div class="field"><label>¿Cómo califica el cliente el servicio? (opcional)</label><div class="stars" id="bi-stars">' +
+    [1,2,3,4,5].map(function(n){ return '<button data-star="' + n + '">' + n + '★</button>'; }).join("") + '</div></div>' +
+    '<div class="field"><label>Fotos (opcional, máx. 3)</label><div id="bi-fotos"></div>' +
+    '<input type="file" accept="image/*" capture="environment" id="bi-file" style="display:none;"><button class="btn ghost" id="bi-addfoto">📸 Agregar foto</button></div></div>';
+  h += bloqueFirmaHTML("firmaCliente", "Firma del cliente", "Opcional: el contacto firma de enterado.");
+  h += '<button class="btn green" id="bi-guardar">✓ Guardar bitácora y marcar visita</button>';
+  q("screen-bitacora").innerHTML = h;
+  showScreen("bitacora");
+  var el = q("screen-bitacora");
+  wireFirma(el, "firmaCliente");
+  q("bi-back").addEventListener("click", function(){ if(confirm("¿Salir sin guardar la bitácora?")) abrirParada(S.ctx.servicio_id); });
+  var st = el.querySelectorAll("[data-star]");
+  for(var i=0;i<st.length;i++){
+    st[i].addEventListener("click", function(){
+      var n = parseInt(this.getAttribute("data-star"), 10);
+      S.bit.calificacion = (S.bit.calificacion === n) ? 0 : n;
+      for(var k=0;k<st.length;k++){ st[k].classList.toggle("on", parseInt(st[k].getAttribute("data-star"), 10) <= S.bit.calificacion); }
+    });
+  }
+  q("bi-addfoto").addEventListener("click", function(){ if(S.bit.fotos.length >= 3){ toast("Máximo 3 fotos"); return; } q("bi-file").click(); });
+  q("bi-file").addEventListener("change", function(){
+    if(!this.files || !this.files[0]) return;
+    var input = this;
+    comprimirImagen(input.files[0], 1280, 0.75).then(function(data){
+      S.bit.fotos.push(data); input.value = "";
+      q("bi-fotos").innerHTML = S.bit.fotos.map(function(x){ return '<img src="' + x + '" style="width:30%;margin:0 3% 6px 0;border-radius:8px;" alt="">'; }).join("");
+    });
+  });
+  q("bi-guardar").addEventListener("click", guardarBitacora);
+}
+function guardarBitacora(){
+  var b = S.bit, btn = q("bi-guardar");
+  if(S.guardado){ showScreen("home"); renderHome(); return; }
+  var contacto = q("bi-contacto").value.trim();
+  if(!contacto){ alert("Captura el nombre del contacto del cliente."); return; }
+  if(!q("bi-coment").value.trim() && !q("bi-acuerdos").value.trim()){ alert("Captura al menos los comentarios del cliente o los acuerdos."); return; }
+  var id = uid(), dia = RC.fechaLocalHoy(), base = "recorridos/" + S.perfil.id + "/" + dia + "/" + id;
+  btn.disabled = true; btn.textContent = "Guardando...";
+  var subidas = [], fotosPaths = [];
+  b.fotos.forEach(function(data, i){
+    subidas.push(dataUrlABlob(data).then(function(bl){ return subirArchivo(base + "_foto" + (i+1) + ".jpg", bl, "image/jpeg"); }).then(function(p){ fotosPaths[i] = p; }));
+  });
+  var firma = firmaDataUrl("firmaCliente"), firmaPath = null;
+  if(firma){ subidas.push(dataUrlABlob(firma).then(function(bl){ return subirArchivo(base + "_firma.png", bl, "image/png"); }).then(function(p){ firmaPath = p; })); }
+  Promise.all(subidas).then(function(){
+    return sb.from("bitacoras_cliente").insert({
+      id: id, ruta_id: b.ruta_id, servicio_id: b.servicio_id, servicio_nombre: b.servicio_nombre,
+      supervisor_id: S.perfil.id, supervisor_nombre: S.perfil.nombre, fecha: new Date().toISOString(), fecha_dia: dia,
+      contacto_nombre: contacto, contacto_puesto: q("bi-puesto").value.trim(), motivo: q("bi-motivo").value,
+      comentarios_cliente: q("bi-coment").value.trim(), acuerdos: q("bi-acuerdos").value.trim(),
+      calificacion: b.calificacion || null, fotos: fotosPaths, firma_path: firmaPath
+    });
+  }).then(function(r){
+    if(r.error) throw new Error(r.error.message);
+    S.ultimas[b.servicio_id] = dia;
+    return marcarVisita(b.servicio_id, b.servicio_nombre, "bitacora", id);
+  }).then(function(r){
+    S.guardado = true; btn.disabled = false; btn.textContent = "← Volver a mi ruta";
+    toast(r && r.ok === false ? "Guardado, pero no se pudo marcar el check" : "Visita registrada ✓");
+  }).catch(function(e){
+    btn.disabled = false; btn.textContent = "✓ Guardar bitácora y marcar visita";
+    alert("No se pudo guardar: " + (e && e.message ? e.message : e) + "\n\nRevisa tu conexión y vuelve a intentar.");
+  });
+}
+
+/* =========================================================
+   HISTORIAL
+   ========================================================= */
+function renderHist(){
+  var el = q("screen-hist");
+  var hasta = RC.fechaLocalHoy();
+  var d = new Date(); d.setDate(d.getDate() - 30);
+  var desde = d.getFullYear() + "-" + ("0" + (d.getMonth()+1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2);
+  var h = '<h2>Historial</h2><div style="display:flex;gap:8px;margin-bottom:10px;">' +
+    '<button class="btn mini ' + (S.histTab === "sup" ? "red" : "ghost") + '" data-tab="sup" style="flex:1;">Supervisiones</button>' +
+    '<button class="btn mini ' + (S.histTab === "bit" ? "red" : "ghost") + '" data-tab="bit" style="flex:1;">Bitácoras</button></div>';
+  h += '<div class="card"><div class="row2"><div class="field"><label>Desde</label><input type="date" id="hf-desde" value="' + (S.hDesde || desde) + '"></div>' +
+    '<div class="field"><label>Hasta</label><input type="date" id="hf-hasta" value="' + (S.hHasta || hasta) + '"></div></div>' +
+    '<div class="field" style="margin-bottom:0;"><label>Servicio</label><select id="hf-svc"><option value="">Todos</option>' +
+    S.servicios.filter(function(s){ return !s.es_oficina; }).map(function(s){ return '<option value="' + esc(s.id) + '"' + (S.hSvc === s.id ? " selected" : "") + '>' + esc(s.nombre) + '</option>'; }).join("") +
+    '</select></div></div><div id="hist-lista"><div class="card note">Cargando...</div></div>';
+  el.innerHTML = h;
+  showScreen("hist");
+  var tabs = el.querySelectorAll("[data-tab]");
+  for(var i=0;i<tabs.length;i++){ tabs[i].addEventListener("click", function(){ S.histTab = this.getAttribute("data-tab"); guardarFiltros(); renderHist(); }); }
+  ["hf-desde","hf-hasta","hf-svc"].forEach(function(id){ q(id).addEventListener("change", function(){ guardarFiltros(); cargarHist(); }); });
+  guardarFiltros(); cargarHist();
+}
+function guardarFiltros(){ S.hDesde = q("hf-desde") ? q("hf-desde").value : S.hDesde; S.hHasta = q("hf-hasta") ? q("hf-hasta").value : S.hHasta; S.hSvc = q("hf-svc") ? q("hf-svc").value : S.hSvc; }
+function cargarHist(){
+  var tabla = S.histTab === "sup" ? "supervisiones" : "bitacoras_cliente";
+  var campos = S.histTab === "sup" ? "id,servicio_nombre,guardia_nombre,supervisor_nombre,fecha,score,firma_path" : "id,servicio_nombre,contacto_nombre,motivo,supervisor_nombre,fecha,calificacion";
+  var qy = sb.from(tabla).select(campos).order("fecha", { ascending: false }).limit(200);
+  if(S.hDesde) qy = qy.gte("fecha_dia", S.hDesde);
+  if(S.hHasta) qy = qy.lte("fecha_dia", S.hHasta);
+  if(S.hSvc) qy = qy.eq("servicio_id", S.hSvc);
+  qy.then(function(r){
+    var box = q("hist-lista"); if(!box) return;
+    if(r.error){ box.innerHTML = '<div class="card note">No se pudo cargar: ' + esc(r.error.message) + '</div>'; return; }
+    if(!r.data.length){ box.innerHTML = '<div class="card note">Sin registros en ese periodo.</div>'; return; }
+    var h = "";
+    r.data.forEach(function(x){
+      if(S.histTab === "sup"){
+        h += '<div class="card" data-ver="' + esc(x.id) + '" style="cursor:pointer;display:flex;justify-content:space-between;gap:10px;"><div><b>' + esc(x.servicio_nombre) + '</b><div class="note">' + esc(x.guardia_nombre) + ' · ' + esc(x.supervisor_nombre || '') + '</div><div class="note">' + esc(fmtFechaCorta(x.fecha)) + (x.firma_path ? ' · ✍️ firmado' : '') + '</div></div><div style="font-size:22px;font-weight:800;color:' + RC.colorScore(x.score || 0) + ';">' + (x.score || 0) + '%</div></div>';
+      } else {
+        h += '<div class="card" data-ver="' + esc(x.id) + '" style="cursor:pointer;"><b>' + esc(x.servicio_nombre) + '</b><div class="note">' + esc(x.contacto_nombre || '') + ' · ' + esc(x.motivo || '') + '</div><div class="note">' + esc(fmtFechaCorta(x.fecha)) + ' · ' + esc(x.supervisor_nombre || '') + (x.calificacion ? ' · ' + x.calificacion + '★' : '') + '</div></div>';
+      }
+    });
+    box.innerHTML = h;
+    var cs = box.querySelectorAll("[data-ver]");
+    for(var i=0;i<cs.length;i++){ cs[i].addEventListener("click", function(){ verRegistro(this.getAttribute("data-ver")); }); }
+  });
+}
+function firmasUrls(paths){
+  var lim = paths.filter(Boolean);
+  if(!lim.length) return Promise.resolve({});
+  return sb.storage.from("documentos").createSignedUrls(lim, 3600).then(function(r){
+    var m = {}; (r.data || []).forEach(function(x){ if(x.signedUrl) m[x.path] = x.signedUrl; }); return m;
+  });
+}
+function verRegistro(id){
+  if(S.histTab === "sup"){
+    sb.from("supervisiones").select("*").eq("id", id).single().then(function(r){
+      if(r.error || !r.data){ alert("No se pudo abrir el registro."); return; }
+      var x = r.data, paths = Object.keys(x.fotos || {}).map(function(k){ return x.fotos[k]; }).concat([x.firma_path]);
+      firmasUrls(paths).then(function(m){
+        var d = {
+          servicio: x.servicio_nombre, guardia: x.guardia_nombre, supervisor: x.supervisor_nombre || "", fecha: x.fecha,
+          scores: RC.calcularScores(x.answers || {}), answers: x.answers || {}, notes: x.notes || {}, obs_general: x.obs_general || "",
+          fotos: Object.keys(x.fotos || {}).filter(function(k){ return m[x.fotos[k]]; }).map(function(k){ return { key: k, label: LABEL_FOTO[k] || k, src: m[x.fotos[k]] }; }),
+          firmaSrc: x.firma_path ? m[x.firma_path] : null
+        };
+        S.reporteActual = d; renderReporte(d, false); showScreen("report");
+      });
+    });
+  } else {
+    sb.from("bitacoras_cliente").select("*").eq("id", id).single().then(function(r){
+      if(r.error || !r.data){ alert("No se pudo abrir el registro."); return; }
+      var x = r.data;
+      firmasUrls((x.fotos || []).concat([x.firma_path])).then(function(m){
+        var h = '<div class="rep-head"><h2>Bitácora con cliente</h2><div>' + esc(x.servicio_nombre) + ' · ' + esc(x.supervisor_nombre || '') + '</div><div>' + esc(RCPDF.fmtFechaLarga(x.fecha)) + '</div></div>';
+        h += '<div class="card"><p><b>Contacto:</b> ' + esc(x.contacto_nombre || '') + (x.contacto_puesto ? ' (' + esc(x.contacto_puesto) + ')' : '') + '</p><p><b>Motivo:</b> ' + esc(x.motivo || '') + '</p>' +
+          '<p><b>Comentarios del cliente:</b><br>' + esc(x.comentarios_cliente || '—') + '</p><p><b>Acuerdos / seguimiento:</b><br>' + esc(x.acuerdos || '—') + '</p>' +
+          (x.calificacion ? '<p><b>Calificación del cliente:</b> ' + x.calificacion + ' / 5</p>' : '') + '</div>';
+        (x.fotos || []).forEach(function(p){ if(m[p]) h += '<img src="' + esc(m[p]) + '" style="width:100%;border-radius:10px;margin-bottom:8px;" alt="">'; });
+        if(x.firma_path && m[x.firma_path]){ h += '<h3>Firma del cliente</h3><div class="card"><img src="' + esc(m[x.firma_path]) + '" style="width:100%;max-height:160px;object-fit:contain;" alt=""></div>'; }
+        h += '<button class="btn ghost" id="rep-volver">← Volver al historial</button>';
+        q("screen-report").innerHTML = h; showScreen("report");
+        q("rep-volver").addEventListener("click", function(){ showScreen("hist"); renderHist(); });
+      });
+    });
+  }
+}
+
+/* ---------- navegación inferior y arranque ---------- */
+function registrarSW(){
+  if("serviceWorker" in navigator){ navigator.serviceWorker.register("sw.js").catch(function(){}); }
+}
+function actualizarOffline(){ q("offline").style.display = navigator.onLine ? "none" : "block"; }
+window.addEventListener("online", actualizarOffline);
+window.addEventListener("offline", actualizarOffline);
+window.addEventListener("visibilitychange", function(){ if(document.visibilityState === "hidden") guardarProgreso(); });
+window.addEventListener("load", function(){
+  registrarSW(); actualizarOffline(); initLogin();
+  var bs = document.querySelectorAll("#bottomnav button[data-nav]");
+  for(var i=0;i<bs.length;i++){
+    bs[i].addEventListener("click", function(){
+      var k = this.getAttribute("data-nav");
+      if(k === "salir"){ if(confirm("¿Cerrar sesión?")) salir(); }
+      else if(k === "hist"){ renderHist(); }
+      else { showScreen("home"); renderHome(); }
+    });
+  }
+});
+</script>
+</body>
+</html>

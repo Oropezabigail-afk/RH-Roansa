@@ -870,6 +870,11 @@ function cargarPerfilYEntrar(user){
       sb.auth.signOut();
       return;
     }
+    if(res.data.rol === "supervisor"){
+      /* Los supervisores no usan la app de RH: se van directo a su app de recorridos. */
+      window.location.replace("recorridos/");
+      return;
+    }
     state.currentRole = (res.data.rol === "administrador") ? "admin" : "consulta";
     state.currentUserName = res.data.nombre || user.email || "";
     state.currentUserId = user.id;
@@ -931,14 +936,15 @@ function renderSidebar(){
     { key:"alta", label:"Dar de alta" },
     { key:"calendario", label:"Calendario" },
     { key:"machotes", label:"Machotes" },
-    { key:"uniformes", label:"Inventario" }
+    { key:"uniformes", label:"Inventario" },
+    { key:"recorridos", label:"Recorridos" }
   ];
   var html = '<div class="sidebar-logo-box">' + logoFullHTML(42) + '</div>';
   html += '<div id="sidebarAvatarBox" style="display:flex;justify-content:center;margin:0 0 18px;'+(isConsulta()?"":"cursor:pointer;")+'" title="'+(isConsulta()?"":"Cambiar foto de usuarios")+'"></div>';
   html += '<nav class="sidebar-nav">';
   for(var i=0;i<items.length;i++){
     var it = items[i];
-    if(it.key === "alta" && isConsulta()) continue;
+    if((it.key === "alta" || it.key === "recorridos") && isConsulta()) continue;
     var activeClass = (state.view === it.key || (it.key==="empleados" && state.view==="ficha") || (it.key==="alta" && (state.view==="credencial"||state.view==="contrato")) || (it.key==="uniformes" && state.view==="vale")) ? " active" : "";
     html += '<button class="'+ (activeClass ? "active" : "") +'" data-nav="'+it.key+'">' + it.label + '</button>';
   }
@@ -976,7 +982,7 @@ function cargarAvatarSidebar(){
   });
 }
 function switchView(name, param){
-  if(name === "alta" && isConsulta()){ name = "panel"; }
+  if((name === "alta" || name === "recorridos") && isConsulta()){ name = "panel"; }
   state.view = name;
   state.viewParam = param;
   if(name === "alta" && !state.altaDraft){ state.altaStep = 1; state.altaDraft = newAltaDraft(); }
@@ -999,7 +1005,32 @@ function renderMain(){
   if(state.view === "contrato") return renderContratoView(el, state.viewParam);
   if(state.view === "uniformes") return renderUniformesView(el);
   if(state.view === "vale") return renderValeView(el, state.viewParam);
+  if(state.view === "recorridos") return renderRecorridosAdminView(el);
   el.innerHTML = '<div class="empty-msg">Vista no encontrada.</div>';
+}
+
+/* ================= RECORRIDOS (módulo de supervisión; se carga solo al abrirlo) ================= */
+var _scriptsCargados = {};
+function cargarScriptUnaVez(url){
+  if(_scriptsCargados[url]) return _scriptsCargados[url];
+  _scriptsCargados[url] = new Promise(function(resolve, reject){
+    var s = document.createElement("script");
+    s.src = url; s.onload = resolve;
+    s.onerror = function(){ delete _scriptsCargados[url]; reject(new Error("No se pudo cargar " + url)); };
+    document.head.appendChild(s);
+  });
+  return _scriptsCargados[url];
+}
+function renderRecorridosAdminView(el){
+  el.innerHTML = '<div class="empty-msg">Cargando módulo de recorridos...</div>';
+  Promise.all([
+    cargarScriptUnaVez("https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.js"),
+    cargarScriptUnaVez("https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js")
+  ]).then(function(){ return cargarScriptUnaVez("recorridos/recorridos-comun.js"); })
+    .then(function(){ return cargarScriptUnaVez("recorridos/recorridos-pdf.js"); })
+    .then(function(){ return cargarScriptUnaVez("recorridos/recorridos-admin.js"); })
+    .then(function(){ if(state.view === "recorridos") window.RecAdmin.render(el); })
+    .catch(function(e){ el.innerHTML = '<div class="empty-msg">No se pudo cargar el módulo de recorridos: ' + esc(e.message || e) + '<br>Revisa tu conexión e intenta de nuevo.</div>'; });
 }
 
 /* ================= PANEL ================= */
@@ -2269,7 +2300,7 @@ function renderUsuariosView(el){
       h += '<div class="doc-row" data-usuario="'+esc(p.id)+'">';
       h += '<div style="display:flex;align-items:center;gap:12px;">';
       h += '<div class="usuario-avatar-box" data-avatar-box="'+esc(p.id)+'" style="width:44px;height:44px;border-radius:50%;background:#eee;display:flex;align-items:center;justify-content:center;font-weight:700;color:#999;overflow:hidden;">'+esc((p.nombre||"?").charAt(0).toUpperCase())+'</div>';
-      h += '<div><div style="font-weight:600;">'+esc(p.nombre||"(sin nombre)")+'</div><div style="font-size:12px;color:#777;">'+(p.rol==="administrador"?"Administrador":"Consulta")+'</div></div>';
+      h += '<div><div style="font-weight:600;">'+esc(p.nombre||"(sin nombre)")+'</div><div style="font-size:12px;color:#777;">'+(p.rol==="administrador"?"Administrador":(p.rol==="supervisor"?"Supervisor":"Consulta"))+'</div></div>';
       h += '</div>';
       h += '<div class="doc-controls"><input type="file" accept="image/*" data-avatar-file="'+esc(p.id)+'"><span class="doc-upload-status" data-avatar-status="'+esc(p.id)+'" style="font-size:12px;color:#888;"></span></div>';
       h += '</div>';
