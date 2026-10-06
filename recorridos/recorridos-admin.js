@@ -64,10 +64,18 @@
       return tabGraficos();
     }).catch(function(e){ $("ra-body").innerHTML = '<div class="empty-msg">Error: ' + E(e.message || e) + '<br><br>¿Ya corriste la migración 18 en Supabase?</div>'; });
   }
+  /* Mantiene al día la lista desplegable de Servicio en Empleados (sin recargar la página) */
+  function sincronizarEstado(){
+    if(root.state){
+      state.servicios = RA.servicios.filter(function(s){ return s.activo !== false && !s.es_oficina; })
+        .map(function(s){ return s.nombre; }).sort(function(a,b){ return String(a).localeCompare(String(b)); });
+    }
+  }
   function cargarServicios(){
     return sb.from("servicios").select("*").order("nombre").then(function(r){
       if(r.error) throw new Error(r.error.message);
       RA.servicios = r.data || [];
+      sincronizarEstado();
     });
   }
   function cargarPerfiles(){
@@ -392,6 +400,7 @@
       var i = -1; RA.servicios.forEach(function(x, k){ if(x.id === d.row.id) i = k; });
       var nuevo = Object.assign({}, RA.servicios[i] || {}, d.row);
       if(i === -1) RA.servicios.push(nuevo); else RA.servicios[i] = nuevo;
+      sincronizarEstado();
       var est = tr.querySelector("[data-ubic-estado]");
       if(est){ est.style.color = d.coordValida ? "#27AE60" : "#C0392B"; est.textContent = d.coordValida ? "✓ Ubicado" : "Sin ubicación"; }
       return true;

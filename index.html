@@ -270,12 +270,13 @@ var EJEMPLO_DOCX_BASE64 = "UEsDBBQAAAAIACO671ytUqWRlQEAAMoGAAATAAAAW0NvbnRlbnRfV
 /* ================= ESTADO ================= */
 var state = {
   employees: [],
-  machotes: { ROANSA:{PRUEBA:null,INDETERMINADO:null}, SPG:{PRUEBA:null,INDETERMINADO:null} },
+  machotes: { ROANSA:{PRUEBA:null,INDETERMINADO:null,VENTA:null}, SPG:{PRUEBA:null,INDETERMINADO:null,VENTA:null} },
   vacaciones: [],
   incapacidades: [],
   folioCounter: 1,
   contratoCounter: 1,
   uniformeInventario: [],
+  servicios: [],
   autos: [],
   valeCounter: 1,
   currentRole: "admin",
@@ -485,6 +486,9 @@ function iniciarSincronizacionEnVivo(){
       .on("postgres_changes", { event: "*", schema: "public", table: "autos" }, function(){ recargarListasYRerender(); })
       .on("postgres_changes", { event: "*", schema: "public", table: "vale_firmas" }, function(){ recargarListasYRerender(); })
       .on("postgres_changes", { event: "*", schema: "public", table: "machotes" }, function(){ recargarListasYRerender(); })
+      .on("postgres_changes", { event: "*", schema: "public", table: "servicios" }, function(){ cargarListasDesdeSupabase(); })
+      .on("postgres_changes", { event: "*", schema: "public", table: "notificaciones" }, function(){ if(state.view === "panel") cargarNotificacionesPanel(); })
+      .on("postgres_changes", { event: "*", schema: "public", table: "clientes_ventas" }, function(){ if(state.view === "panel") cargarNotificacionesPanel(); })
       .subscribe();
   }
 }
@@ -532,15 +536,35 @@ function cargarListasDesdeSupabase(){
   });
   var p6 = sb.from("machotes").select("*").then(function(res){
     if(res.error){ console.warn("No se pudieron cargar los machotes de contrato:", res.error.message); return; }
-    var nuevo = { ROANSA:{PRUEBA:null,INDETERMINADO:null}, SPG:{PRUEBA:null,INDETERMINADO:null} };
+    var nuevo = { ROANSA:{PRUEBA:null,INDETERMINADO:null,VENTA:null}, SPG:{PRUEBA:null,INDETERMINADO:null,VENTA:null} };
     (res.data || []).forEach(function(r){
-      if(nuevo[r.empresa] && (r.tipo === "PRUEBA" || r.tipo === "INDETERMINADO")){
+      if(nuevo[r.empresa] && (r.tipo === "PRUEBA" || r.tipo === "INDETERMINADO" || r.tipo === "VENTA")){
         nuevo[r.empresa][r.tipo] = { storage_path: r.storage_path, nombre_original: r.nombre_original || "" };
       }
     });
     state.machotes = nuevo;
   });
-  return Promise.all([p1,p2,p3,p4,p5,p6]);
+  var p7 = sb.from("servicios").select("nombre,es_oficina,activo").eq("activo", true).order("nombre").then(function(res){
+    if(res.error){ console.warn("No se pudieron cargar los servicios:", res.error.message); return; }
+    state.servicios = (res.data || []).filter(function(s){ return !s.es_oficina; }).map(function(s){ return s.nombre; });
+  });
+  return Promise.all([p1,p2,p3,p4,p5,p6,p7]);
+}
+/* Lista desplegable de Servicio / Área: sale del catálogo de servicios (RH → Recorridos →
+   Servicios y ubicaciones), para que todos los empleados se capturen con el mismo nombre. */
+function opcionesServicioHTML(actual){
+  var lista = (state.servicios || []).slice();
+  var html = '<option value="">Sin servicio asignado</option>';
+  var hallado = false;
+  for(var i=0;i<lista.length;i++){
+    var sel = lista[i] === actual;
+    if(sel) hallado = true;
+    html += '<option value="'+esc(lista[i])+'" '+(sel?"selected":"")+'>'+esc(lista[i])+'</option>';
+  }
+  if(actual && !hallado){
+    html += '<option value="'+esc(actual)+'" selected>'+esc(actual)+' (no está en el catálogo)</option>';
+  }
+  return html;
 }
 function subirMachoteContrato(empresa, tipo, blobOrFile, nombreArchivo, cb){
   if(!sb || isConsulta()){ if(cb) cb(false, "Sin permiso."); return; }
@@ -870,6 +894,11 @@ function cargarPerfilYEntrar(user){
       sb.auth.signOut();
       return;
     }
+    if(res.data.rol === "vendedor"){
+      /* Los vendedores solo usan el módulo de Ventas (app instalable aparte). */
+      window.location.replace("ventas/");
+      return;
+    }
     if(res.data.rol === "supervisor"){
       /* Los supervisores no usan la app de RH: se van directo a su app de recorridos. */
       window.location.replace("recorridos/");
@@ -937,7 +966,8 @@ function renderSidebar(){
     { key:"calendario", label:"Calendario" },
     { key:"machotes", label:"Machotes" },
     { key:"uniformes", label:"Inventario" },
-    { key:"recorridos", label:"Recorridos" }
+    { key:"recorridos", label:"Recorridos" },
+    { key:"ventas", label:"Ventas" }
   ];
   var html = '<div class="sidebar-logo-box">' + logoFullHTML(42) + '</div>';
   html += '<div id="sidebarAvatarBox" style="display:flex;justify-content:center;margin:0 0 18px;'+(isConsulta()?"":"cursor:pointer;")+'" title="'+(isConsulta()?"":"Cambiar foto de usuarios")+'"></div>';
@@ -1006,6 +1036,7 @@ function renderMain(){
   if(state.view === "uniformes") return renderUniformesView(el);
   if(state.view === "vale") return renderValeView(el, state.viewParam);
   if(state.view === "recorridos") return renderRecorridosAdminView(el);
+  if(state.view === "ventas") return renderVentasAdminView(el);
   el.innerHTML = '<div class="empty-msg">Vista no encontrada.</div>';
 }
 
@@ -1031,6 +1062,79 @@ function renderRecorridosAdminView(el){
     .then(function(){ return cargarScriptUnaVez("recorridos/recorridos-admin.js"); })
     .then(function(){ if(state.view === "recorridos") window.RecAdmin.render(el); })
     .catch(function(e){ el.innerHTML = '<div class="empty-msg">No se pudo cargar el módulo de recorridos: ' + esc(e.message || e) + '<br>Revisa tu conexión e intenta de nuevo.</div>'; });
+}
+
+/* ================= VENTAS (módulo de ventas; se carga solo al abrirlo) ================= */
+function empresasParaContrato(){
+  var out = {};
+  Object.keys(EMPRESAS).forEach(function(k){
+    var e = EMPRESAS[k];
+    out[k] = { nombre: (e.razon1 + " " + e.razon2).replace(/\s+/g, " ").trim(), rfc: e.rfc, escritura: e.escritura, direccion: DIRECCION_FISCAL, representante: REPRESENTANTE };
+  });
+  return out;
+}
+function renderVentasAdminView(el){
+  el.innerHTML = '<div class="empty-msg">Cargando módulo de ventas...</div>';
+  cargarScriptUnaVez("ventas/ventas-comun.js")
+    .then(function(){ return cargarScriptUnaVez("ventas/ventas-ui.js"); })
+    .then(function(){
+      if(state.view !== "ventas") return;
+      return window.VentasUI.mount(el, {
+        sb: sb, user: { id: state.currentUserId, nombre: state.currentUserName },
+        rol: isConsulta() ? "consulta" : "administrador", empresas: empresasParaContrato()
+      }).then(function(){
+        if(state.ventasAbrirId){ window.VentasUI.abrir(state.ventasAbrirId); state.ventasAbrirId = null; }
+      });
+    })
+    .catch(function(e){ el.innerHTML = '<div class="empty-msg">No se pudo cargar el módulo de ventas: ' + esc(e.message || e) + '<br>Revisa tu conexión e intenta de nuevo.</div>'; });
+}
+
+/* ---- Notificaciones del Panel: renovaciones a 30 días y cierres de ventas ---- */
+function cargarNotificacionesPanel(){
+  var box = byId("panelNotif");
+  if(!box || !sb) return;
+  var hoy = new Date(); var limite = new Date(hoy.getTime() + 30*86400000);
+  var limIso = limite.getFullYear() + "-" + ("0"+(limite.getMonth()+1)).slice(-2) + "-" + ("0"+limite.getDate()).slice(-2);
+  var pN = sb.from("notificaciones").select("*").eq("leida", false).order("created_at", { ascending:false }).limit(50);
+  var pR = sb.from("clientes_ventas").select("id,cliente_nombre,servicio_nombre,vendedor_nombre,fecha_fin,renovar,motivo_no_renueva,renovado_en,estatus,indeterminado")
+    .eq("estatus", "cerrado").eq("indeterminado", false).is("renovado_en", null).not("fecha_fin", "is", null).lte("fecha_fin", limIso).order("fecha_fin");
+  Promise.all([pN, pR]).then(function(r){
+    var b2 = byId("panelNotif"); if(!b2) return;
+    if(r[0].error && r[1].error){
+      b2.innerHTML = '<div class="empty-msg">Las notificaciones de ventas aparecerán aquí cuando corras la migración 19 en Supabase.</div>'; return;
+    }
+    var notifs = r[0].data || [], renov = r[1].data || [];
+    var total = notifs.length + renov.length;
+    var h = '<div class="notif-head"><h3 style="margin:0;">🔔 Notificaciones ' + (total ? '<span class="pill pill-warn">' + total + '</span>' : '') + '</h3></div>';
+    if(!total){ h += '<div class="empty-msg">Sin notificaciones pendientes. ✓</div>'; }
+    notifs.forEach(function(n){
+      var f = new Date(n.created_at);
+      var fecha = f.getDate() + "/" + (f.getMonth()+1) + "/" + f.getFullYear();
+      h += '<div class="list-row notif-row" data-notif-cliente="' + esc(n.cliente_id || "") + '" style="cursor:pointer;"><span>' + (n.tipo === "renovacion" ? "🔁 " : "🤝 ") + esc(n.mensaje) + ' <span style="color:#888;font-size:12px;">· ' + fecha + '</span></span>' +
+        (isConsulta() ? '' : '<button class="btn small secondary" data-notif-leida="' + esc(n.id) + '">Marcar como vista</button>') + '</div>';
+    });
+    renov.forEach(function(c){
+      var d = Math.round((new Date(c.fecha_fin + "T00:00:00") - new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate())) / 86400000);
+      var estado = c.renovar === "no" ? ' · <b style="color:#c8202f;">No renueva</b>' + (c.motivo_no_renueva ? ' (' + esc(c.motivo_no_renueva) + ')' : '') : (c.renovar === "si" ? ' · <b style="color:#2e9e4c;">Dijo que sí</b>' : ' · sin decisión');
+      h += '<div class="list-row notif-row" data-notif-cliente="' + esc(c.id) + '" style="cursor:pointer;"><span>📅 Renovar contrato: <b>' + esc(c.cliente_nombre) + '</b> (' + esc(c.servicio_nombre) + ')' + estado + '</span><span class="pill ' + (d <= 7 ? "pill-warn" : "") + '">' + (d < 0 ? "vencido hace " + (-d) + " día(s)" : (d === 0 ? "vence hoy" : "en " + d + " día(s)")) + '</span></div>';
+    });
+    b2.innerHTML = h;
+    Array.prototype.forEach.call(b2.querySelectorAll("[data-notif-cliente]"), function(row){
+      row.addEventListener("click", function(ev){
+        if(ev.target.closest("[data-notif-leida]")) return;
+        var cid = row.getAttribute("data-notif-cliente");
+        if(cid){ state.ventasAbrirId = cid; }
+        switchView("ventas");
+      });
+    });
+    Array.prototype.forEach.call(b2.querySelectorAll("[data-notif-leida]"), function(btn){
+      btn.addEventListener("click", function(ev){
+        ev.stopPropagation();
+        btn.disabled = true;
+        sb.from("notificaciones").update({ leida: true, leida_por: state.currentUserName || "", leida_at: new Date().toISOString() }).eq("id", btn.getAttribute("data-notif-leida")).then(function(){ cargarNotificacionesPanel(); });
+      });
+    });
+  });
 }
 
 /* ================= PANEL ================= */
@@ -1088,6 +1192,7 @@ function renderPanelView(el){
   var html = '';
   html += '<h1 class="view-title">Panel</h1>';
   html += '<p class="view-sub">Resumen general de recursos humanos &middot; ROANSA &amp; SPG</p>';
+  html += '<div class="panel-box" id="panelNotif" style="border-left:5px solid #c8202f;margin-bottom:22px;"><div class="empty-msg">Cargando notificaciones...</div></div>';
 
   html += '<div class="cards-grid">';
   html += '<div class="stat-card"><div class="num">'+totalActivos+'</div><div class="lbl">Total de empleados</div></div>';
@@ -1186,6 +1291,7 @@ function renderPanelView(el){
   }
 
   el.innerHTML = html;
+  cargarNotificacionesPanel();
   var rows = el.querySelectorAll("[data-goto-ficha]");
   for(i=0;i<rows.length;i++){
     rows[i].addEventListener("click", function(){ switchView("ficha", this.getAttribute("data-goto-ficha")); });
@@ -1419,7 +1525,11 @@ function fichaEditFormHTML(e){
   html += '<option value="SPG" '+(e.empresa==="SPG"?"selected":"")+'>SPG</option>';
   html += '</select></div>';
   html += efField("puesto", "Puesto", "text", e.puesto);
-  html += efField("area", "Área / Servicio", "text", e.area);
+  if((state.servicios || []).length){
+    html += '<div class="form-field"><label>Área / Servicio</label><select id="ef_area">'+opcionesServicioHTML(e.area)+'</select></div>';
+  } else {
+    html += efField("area", "Área / Servicio", "text", e.area);
+  }
   html += '<div class="form-field"><label>Estatus</label><select id="ef_status">';
   html += '<option value="Activo" '+(e.status==="Activo"?"selected":"")+'>Activo</option>';
   html += '<option value="Baja" '+(e.status==="Baja"?"selected":"")+'>Baja</option>';
@@ -1678,7 +1788,11 @@ function altaStep1HTML(){
   html += formField("nombres", "Nombre(s)", "text", d.nombres);
   html += formField("apellidos", "Apellidos", "text", d.apellidos);
   html += formField("puesto", "Puesto", "text", d.puesto);
-  html += formField("area", "Área", "text", d.area);
+  if((state.servicios || []).length){
+    html += '<div class="form-field"><label>Área / Servicio</label><select id="alta_area">'+opcionesServicioHTML(d.area)+'</select></div>';
+  } else {
+    html += formField("area", "Área", "text", d.area);
+  }
   html += formSelect("status", "Status", ["Activo","Baja"], d.status);
   html += formField("fecha_ingreso", "Fecha de ingreso", "date", d.fecha_ingreso);
   html += formField("fecha_nacimiento", "Fecha de nacimiento", "date", d.fecha_nacimiento);
@@ -2210,13 +2324,19 @@ function renderMachotesView(el){
   var vars = ["nombre","nombres","apellidos","curp","rfc","nss","puesto","area","contrato","fecha_ingreso","fecha_contrato","fecha_termino_prueba","fecha_nacimiento","edad","nacionalidad","estado_civil","calle","no_exterior","colonia","cp","estado","pais","salario_mensual","salario_diario","salario_mensual_letra","salario_diario_letra","dia","mes","mes_num","anio","id_contrato","empresa_nombre","empresa_rfc","empresa_imss","empresa_stps","empresa_escritura","empresa_direccion","representante"];
   for(var i=0;i<vars.length;i++){ html += '<code>{{'+vars[i]+'}}</code>'; }
   html += '</div>';
+  html += '<div class="vars-legend"><strong>Variables del contrato de VENTA (cliente):</strong><br>';
+  var varsV = ["empresa_nombre","empresa_rfc","empresa_escritura","empresa_direccion","representante","cliente_nombre","contratante_nombre","contratante_rfc","contratante_domicilio","tipo_persona","servicio","direccion_servicio","direccion_fiscal","contacto_nombre","contacto_correo","contacto_telefono","sitio_web","importe_sin_iva","iva","importe_total","importe_total_letra","importe_sin_iva_letra","num_guardias","productos","turnos","fecha_inicio","fecha_fin","vigencia","fecha_cierre","dia","mes","mes_num","anio",
+    "pf_nombre","pf_domicilio","pf_colonia","pf_alcaldia","pf_cp","pf_estado","pf_actividad","pf_rfc","pf_profesion","pf_email","pf_tel","pf_movil","pf_movil2",
+    "pm_razon_social","pm_representante","pm_domicilio","pm_colonia","pm_alcaldia","pm_cp","pm_estado","pm_rfc","pm_email","pm_email2","pm_tel","pm_movil","pm_movil2","pm_actividad","pm_fecha_constitucion","pm_notaria","pm_testimonio","pm_registro_publico","pm_poder"];
+  for(var iv=0;iv<varsV.length;iv++){ html += '<code>{{'+varsV[iv]+'}}</code>'; }
+  html += '<br><span style="color:#777;font-size:12px;">pf_ = datos de persona física (2.x) &middot; pm_ = datos de persona moral (3.x). Si el cliente es de un tipo, las variables del otro quedan vacías.</span></div>';
   el.innerHTML = html;
 
   wireMachoteBox("ROANSA");
   wireMachoteBox("SPG");
   ocultarSiConsulta(el);
 }
-var MACHOTE_TIPOS = [{ key:"PRUEBA", label:"A prueba" }, { key:"INDETERMINADO", label:"Indeterminado" }];
+var MACHOTE_TIPOS = [{ key:"PRUEBA", label:"A prueba" }, { key:"INDETERMINADO", label:"Indeterminado" }, { key:"VENTA", label:"de venta (cliente)" }];
 function machoteBoxHTML(empresa, cls){
   var color = EMPRESAS[empresa].color;
   var html = '<div class="machote-box '+cls+'">';
@@ -2225,13 +2345,15 @@ function machoteBoxHTML(empresa, cls){
     var t = MACHOTE_TIPOS[i];
     var slot = state.machotes[empresa][t.key];
     html += '<div class="machote-sub" style="margin-top:'+(i===0?"0":"18px")+';padding-top:'+(i===0?"0":"14px")+';'+(i===0?"":"border-top:1px solid #eee;")+'">';
-    html += '<div style="font-weight:700;font-size:13px;margin-bottom:4px;">Contrato '+t.label+'</div>';
+    html += '<div style="font-weight:700;font-size:13px;margin-bottom:4px;">Contrato '+t.label+(t.key==="VENTA" ? ' <span style="font-weight:400;color:#777;">&middot; módulo Ventas: se llena con los datos del cliente</span>' : '')+'</div>';
     html += '<div class="machote-status">' + (slot ? ("Machote cargado (.docx) listo para usar" + (slot.nombre_original ? (" &middot; " + esc(slot.nombre_original)) : "") + ". Sincronizado en la nube, visible en cualquier equipo.") : "Aún no hay un machote cargado para " + t.label.toLowerCase() + ".") + '</div>';
     html += '<input type="file" id="machoteFile_'+empresa+'_'+t.key+'" accept=".docx">';
     html += '<div id="machoteEstado_'+empresa+'_'+t.key+'" style="font-size:12px;color:#888;margin-top:4px;"></div>';
     html += '<div style="margin:10px 0;display:flex;gap:8px;flex-wrap:wrap;">';
-    html += '<button class="btn small secondary mut-accion" data-machote-ejemplo="'+empresa+'_'+t.key+'">Usar ejemplo</button>';
-    html += '<button class="btn small secondary" data-machote-descargar-ejemplo="'+empresa+'_'+t.key+'">Descargar plantilla de ejemplo</button>';
+    if(t.key !== "VENTA"){
+      html += '<button class="btn small secondary mut-accion" data-machote-ejemplo="'+empresa+'_'+t.key+'">Usar ejemplo</button>';
+      html += '<button class="btn small secondary" data-machote-descargar-ejemplo="'+empresa+'_'+t.key+'">Descargar plantilla de ejemplo</button>';
+    }
     if(slot){ html += '<button class="btn small secondary" data-machote-descargar="'+empresa+'_'+t.key+'">Descargar machote actual</button>'; }
     html += '</div>';
     html += '</div>';
@@ -2252,14 +2374,16 @@ function wireMachoteBox(empresa){
           renderMachotesView(byId("mainContent"));
         });
       });
-      document.querySelector('[data-machote-ejemplo="'+empresa+'_'+tipoKey+'"]').addEventListener("click", function(){
+      var btnEj = document.querySelector('[data-machote-ejemplo="'+empresa+'_'+tipoKey+'"]');
+      if(btnEj) btnEj.addEventListener("click", function(){
         estadoEl.textContent = "Cargando ejemplo...";
         subirMachoteContrato(empresa, tipoKey, base64ToBlob(EJEMPLO_DOCX_BASE64), "Machote_ejemplo.docx", function(ok, error){
           if(!ok){ alert("No se pudo cargar el ejemplo: " + error); estadoEl.textContent = ""; return; }
           renderMachotesView(byId("mainContent"));
         });
       });
-      document.querySelector('[data-machote-descargar-ejemplo="'+empresa+'_'+tipoKey+'"]').addEventListener("click", function(){
+      var btnEjD = document.querySelector('[data-machote-descargar-ejemplo="'+empresa+'_'+tipoKey+'"]');
+      if(btnEjD) btnEjD.addEventListener("click", function(){
         downloadBlob(base64ToBlob(EJEMPLO_DOCX_BASE64), "Machote_ejemplo_" + empresa + "_" + tipoKey + ".docx");
       });
       var descargarBtn = document.querySelector('[data-machote-descargar="'+empresa+'_'+tipoKey+'"]');
@@ -2300,7 +2424,7 @@ function renderUsuariosView(el){
       h += '<div class="doc-row" data-usuario="'+esc(p.id)+'">';
       h += '<div style="display:flex;align-items:center;gap:12px;">';
       h += '<div class="usuario-avatar-box" data-avatar-box="'+esc(p.id)+'" style="width:44px;height:44px;border-radius:50%;background:#eee;display:flex;align-items:center;justify-content:center;font-weight:700;color:#999;overflow:hidden;">'+esc((p.nombre||"?").charAt(0).toUpperCase())+'</div>';
-      h += '<div><div style="font-weight:600;">'+esc(p.nombre||"(sin nombre)")+'</div><div style="font-size:12px;color:#777;">'+(p.rol==="administrador"?"Administrador":(p.rol==="supervisor"?"Supervisor":"Consulta"))+'</div></div>';
+      h += '<div><div style="font-weight:600;">'+esc(p.nombre||"(sin nombre)")+'</div><div style="font-size:12px;color:#777;">'+(p.rol==="administrador"?"Administrador":(p.rol==="supervisor"?"Supervisor":(p.rol==="vendedor"?"Vendedor":"Consulta")))+'</div></div>';
       h += '</div>';
       h += '<div class="doc-controls"><input type="file" accept="image/*" data-avatar-file="'+esc(p.id)+'"><span class="doc-upload-status" data-avatar-status="'+esc(p.id)+'" style="font-size:12px;color:#888;"></span></div>';
       h += '</div>';
