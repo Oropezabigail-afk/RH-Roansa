@@ -56,11 +56,12 @@
 ".vt-sem{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:10px;background:#f6f7f8;margin:6px 0 10px;font-size:14px;}" +
 ".vt-sem .dot{width:22px;height:22px;border-radius:50%;border:1px solid rgba(0,0,0,.2);flex:none;}" +
 ".vt-desg{background:#f6f7f8;border-radius:10px;padding:10px 12px;font-size:14px;} .vt-desg div{display:flex;justify-content:space-between;padding:2px 0;} .vt-desg .tot{font-weight:800;border-top:1px solid #d5d8dc;margin-top:4px;padding-top:5px;}" +
-".vt-prod{display:grid;grid-template-columns:110px 1fr 40px;gap:8px;margin-bottom:6px;align-items:center;}" +
+".vt-prod{display:grid;grid-template-columns:110px minmax(0,1fr) 40px;gap:8px;margin-bottom:6px;align-items:center;} .vt-prod input,.vt-prod select{width:100%;min-width:0;padding:10px 11px;border:1px solid #D5D8DC;border-radius:8px;font-size:14.5px;background:#fff;color:#2C3E50;font-family:inherit;height:42px;}" +
+".vt-title{font-size:24px;font-weight:800;line-height:1.15;margin:4px 0 2px;} .vt-tl{border-left:3px solid #D5D8DC;margin-left:6px;padding-left:14px;} .vt-tl .it{position:relative;padding:6px 0 12px;font-size:13.5px;} .vt-tl .it:before{content:\"\";position:absolute;left:-21px;top:11px;width:11px;height:11px;border-radius:50%;background:#C0392B;border:2px solid #fff;box-shadow:0 0 0 1px #C0392B;} .vt-tl .it.upd:before{background:#F39C12;box-shadow:0 0 0 1px #F39C12;} .vt-tl .it.cur{font-weight:700;} .vt-tl .clic{cursor:pointer;} .vt-tl .clic:hover{color:#C0392B;}" + +
 ".vt-kv{display:grid;grid-template-columns:150px 1fr;gap:4px 10px;font-size:14px;} .vt-kv dt{color:#7f8c8d;font-size:12.5px;} .vt-kv dd{margin:0;font-weight:600;word-break:break-word;}" +
 ".vt-back{background:none;border:none;color:#C0392B;font-weight:700;cursor:pointer;padding:4px 0;font-size:14px;font-family:inherit;}" +
 ".vt-empty{text-align:center;color:#95a5a6;padding:26px 10px;}" +
-"@media(max-width:560px){.vt-kv{grid-template-columns:1fr;} .vt-prod{grid-template-columns:90px 1fr 36px;}}";
+"@media(max-width:560px){.vt-kv{grid-template-columns:1fr;} .vt-prod{grid-template-columns:84px minmax(0,1fr) 36px;}}";
     document.head.appendChild(st);
   }
 
@@ -84,6 +85,16 @@
     });
   }
   function porId(id){ for(var i = 0; i < S.clientes.length; i++){ if(S.clientes[i].id === id) return S.clientes[i]; } return null; }
+  /* Todos los contratos de un mismo cliente/servicio (inicial + renovaciones), del más viejo al más nuevo */
+  function cadena(c){
+    var cur = c, n = 0;
+    while(cur && cur.renovacion_de && porId(cur.renovacion_de) && n++ < 100) cur = porId(cur.renovacion_de);
+    var arr = []; n = 0;
+    while(cur && n++ < 100){ arr.push(cur); cur = cur.renovado_en ? porId(cur.renovado_en) : null; }
+    return arr;
+  }
+  /* Un cliente = su contrato más reciente (los anteriores viven en su línea de tiempo) */
+  function actuales(){ return S.clientes.filter(function(c){ return !c.renovado_en || !porId(c.renovado_en); }); }
   function recargarYVer(vista, id){
     return cargar().then(function(){ S.vista = vista; S.actual = id || null; render(); if(X.onChange) X.onChange(S.clientes); });
   }
@@ -112,7 +123,7 @@
   /* ================= LISTA ================= */
   function filtrar(){
     var f = S.filtro, q = f.q.toLowerCase();
-    return S.clientes.filter(function(c){
+    return actuales().filter(function(c){
       if(f.estatus && c.estatus !== f.estatus) return false;
       if(f.semaforo && c.semaforo !== f.semaforo) return false;
       if(f.vendedor && c.vendedor_nombre !== f.vendedor) return false;
@@ -141,10 +152,10 @@
   }
   function vistaLista(){
     var ren = VC.renovacionesPendientes(S.clientes, 30);
-    var cerrados = S.clientes.filter(vigente);
+    var cerrados = actuales().filter(vigente);
     var fact = 0, gdias = 0;
     cerrados.forEach(function(c){ fact += Number(c.subtotal) || 0; gdias += Number(c.num_guardias) || 0; });
-    var prospectos = S.clientes.filter(function(c){ return c.estatus !== "cerrado"; }).length;
+    var prospectos = actuales().filter(function(c){ return c.estatus !== "cerrado"; }).length;
 
     var h = '<div class="vt"><h2>Ventas</h2><p class="sub">' + (esStaff() ? "Todos los clientes y contratos de ventas." : "Tus clientes y contratos.") + '</p>';
     if(puedeCrear()){
@@ -167,7 +178,7 @@
         var c = r.cliente;
         var pill = r.dias < 0 ? '<span class="vt-pill bad">Vencido hace ' + (-r.dias) + ' d</span>' : '<span class="vt-pill warn">En ' + r.dias + ' d</span>';
         var dec = r.decision === "no" ? '<span class="vt-pill bad">No renueva</span>' : (r.decision === "si" ? '<span class="vt-pill ok">Dijo que sí</span>' : '<span class="vt-pill">Sin decisión</span>');
-        h += '<div class="vt-row" data-id="' + esc(c.id) + '"><div><div class="t"><span class="vt-dot" style="background:' + VC.semaforoColor(c.semaforo) + ';"></span>' + esc(c.cliente_nombre) + '</div><div class="s">' + esc(c.servicio_nombre) + (esStaff() ? " · " + esc(c.vendedor_nombre || "") : "") + ' · termina ' + VC.fmtFechaCorta(c.fecha_fin) + '</div></div><div class="r">' + pill + dec + '</div></div>';
+        h += '<div class="vt-row" data-id="' + esc(c.id) + '"><div><div class="t" style="font-size:16px;"><span class="vt-dot" style="background:' + VC.semaforoColor(c.semaforo) + ';"></span>' + esc(c.servicio_nombre) + '</div><div class="s">' + esc(c.cliente_nombre) + ' · ' + esc(c.vendedor_nombre || "") + ' · ' + (c.num_guardias || 0) + ' guardia(s) · termina ' + VC.fmtFechaCorta(c.fecha_fin) + '</div></div><div class="r">' + pill + dec + '</div></div>';
       });
       h += '</div></div>';
     } else {
@@ -191,8 +202,8 @@
       var lista = filtrar(), box = $("#vt-lista");
       if(!lista.length){ box.innerHTML = '<div class="vt-empty">' + (S.clientes.length ? "Sin resultados con esos filtros." : "Todavía no hay clientes. Da de alta el primero con el botón rojo.") + '</div>'; return; }
       box.innerHTML = lista.map(function(c){
-        return '<div class="vt-row" data-id="' + esc(c.id) + '"><div><div class="t"><span class="vt-dot" style="background:' + VC.semaforoColor(c.semaforo) + ';" title="' + VC.semaforoTexto(c.semaforo) + '"></span>' + esc(c.cliente_nombre) +
-          (c.tipo_registro === "renovacion" ? ' <span class="vt-pill">Renovación</span>' : '') + '</div><div class="s">' + esc(c.servicio_nombre) + (esStaff() ? " · " + esc(c.vendedor_nombre || "") : "") + ' · ' + (c.num_guardias || 0) + ' guardia(s)</div></div>' +
+        return '<div class="vt-row" data-id="' + esc(c.id) + '"><div><div class="t" style="font-size:16px;"><span class="vt-dot" style="background:' + VC.semaforoColor(c.semaforo) + ';" title="' + VC.semaforoTexto(c.semaforo) + '"></span>' + esc(c.servicio_nombre) +
+          (cadena(c).length > 1 ? ' <span class="vt-pill">Contrato ' + cadena(c).length + '</span>' : '') + '</div><div class="s">' + esc(c.cliente_nombre) + ' · ' + esc(c.vendedor_nombre || "") + ' · ' + (c.num_guardias || 0) + ' guardia(s)</div></div>' +
           '<div class="r"><div><b>' + VC.money(c.subtotal) + '</b> <span class="s">+ IVA</span></div><div style="margin-top:4px;">' + pillVigencia(c) + '</div></div></div>';
       }).join("");
       $$(".vt-row", box).forEach(function(r){ r.addEventListener("click", function(){ S.vista = "detalle"; S.actual = r.getAttribute("data-id"); render(); }); });
@@ -314,14 +325,20 @@
       d.fecha_inicio = c.fecha_fin ? VC.sumarDias(c.fecha_fin, 1) : VC.hoy();
       d.dur_dias = d.dur_meses = d.dur_anios = 0; d.indeterminado = false; d.fecha_fin = null;
       d.estudio_path = null;
+    } else if(fc.dup && c){
+      /* Duplicar cliente: solo datos generales del cliente; el servicio nuevo se captura desde cero */
+      d = { empresa: c.empresa, tipo_persona: c.tipo_persona, contratante: clone(c.contratante || {}), productos: [], iva_incluido: false,
+            fecha_prospeccion: VC.hoy(), cliente_nombre: c.cliente_nombre, contacto_nombre: c.contacto_nombre, contacto_correo: c.contacto_correo,
+            contacto_telefono: c.contacto_telefono, sitio_web: c.sitio_web, direccion_fiscal: c.direccion_fiscal, origen: c.origen };
     } else {
       d = { empresa: "ROANSA", tipo_persona: "moral", contratante: {}, productos: [], iva_incluido: false, fecha_prospeccion: VC.hoy() };
     }
     var ct = clone(d.contratante || {});
-    var titulo = modo === "nuevo" ? "Nuevo cliente" : (modo === "editar" ? "Editar cliente" : "Renovación: datos del nuevo contrato");
+    var titulo = (modo === "nuevo" && fc.dup) ? "Nuevo servicio para " + esc(c.cliente_nombre) : modo === "nuevo" ? "Nuevo cliente" : (modo === "editar" ? "Editar cliente" : "Renovación: datos del nuevo contrato");
     var empresas = Object.keys(X.empresas || { ROANSA: 1, SPG: 1 });
 
     var h = '<div class="vt"><button class="vt-back" data-a="volver">← Volver</button><h2>' + titulo + '</h2>';
+    if(modo === "nuevo" && fc.dup) h += '<p class="sub">Se copiaron los <b>datos generales del cliente</b> (contacto, dirección fiscal, contratante, origen). Captura el nombre, la dirección, el importe, los guardias y el periodo del servicio nuevo.</p>';
     if(modo === "renovacion") h += '<p class="sub">Se copiaron los datos del contrato anterior. Corrige lo que haya cambiado (la fecha de prospección y de cierre no aplican en renovaciones).</p>';
     h += '<div id="vt-msg" style="min-height:18px;font-size:13.5px;font-weight:600;margin:4px 0;"></div>';
 
@@ -436,13 +453,13 @@
     fila.lat = co ? co.lat : null; fila.lng = co ? co.lng : null;
     if(modo === "nuevo"){ fila.id = id; fila.vendedor_id = vendedorId; fila.vendedor_nombre = X.user.nombre; fila.tipo_registro = "nuevo"; }
     if(modo === "renovacion"){
-      fila.id = id; fila.vendedor_id = vendedorId; fila.vendedor_nombre = X.user.nombre; fila.tipo_registro = "renovacion"; fila.renovacion_de = fc.c.id;
+      fila.id = id; fila.vendedor_id = fc.c.vendedor_id; fila.vendedor_nombre = fc.c.vendedor_nombre; fila.tipo_registro = "renovacion"; fila.renovacion_de = fc.c.id;
     }
 
     var archivo = $("#f-estudio") && $("#f-estudio").files[0];
     var pSubida = Promise.resolve(null);
     if(archivo){
-      var ruta = "ventas/" + (modo === "editar" ? vendedorId : X.user.id) + "/" + id + "/estudio_vulnerabilidad_" + Date.now() + ".pdf";
+      var ruta = "ventas/" + (modo === "editar" ? vendedorId : (modo === "renovacion" ? fc.c.vendedor_id : X.user.id)) + "/" + id + "/estudio_vulnerabilidad_" + Date.now() + ".pdf";
       pSubida = X.sb.storage.from("documentos").upload(ruta, archivo, { contentType: "application/pdf", upsert: false }).then(function(r){
         if(r.error) throw new Error("No se pudo subir el PDF: " + r.error.message);
         return ruta;
@@ -474,15 +491,18 @@
     var editable = puedeEditar(c);
     var ct = c.contratante || {};
     var h = '<div class="vt"><button class="vt-back" data-a="lista">← Todos los clientes</button>';
-    h += '<h2><span class="vt-dot" style="background:' + VC.semaforoColor(c.semaforo) + ';width:18px;height:18px;"></span>' + esc(c.cliente_nombre) + '</h2>';
-    h += '<p class="sub">' + esc(c.servicio_nombre) + ' · ' + (c.estatus === "cerrado" ? "Cliente cerrado" : "Prospecto") + ' · ' + esc(c.empresa || "") + (c.tipo_registro === "renovacion" ? " · Renovación" : "") + '</p>';
+    var cad = cadena(c), esVigente = !c.renovado_en;
+    h += '<div class="vt-title"><span class="vt-dot" style="background:' + VC.semaforoColor(c.semaforo) + ';width:18px;height:18px;"></span>' + esc(c.servicio_nombre) + '</div>';
+    h += '<p class="sub">' + esc(c.cliente_nombre) + ' · ' + esc(c.vendedor_nombre || "") + ' · ' + (c.estatus === "cerrado" ? "Cliente cerrado" : "Prospecto") + ' · ' + esc(c.empresa || "") + (cad.length > 1 ? " · Contrato " + (cad.indexOf(c) + 1) + " de " + cad.length : "") + '</p>';
+    if(!esVigente) h += '<div class="vt-card" style="background:#fff8e6;border-color:#f3d28a;">Estás viendo un <b>contrato anterior</b> de este cliente. <a href="#" data-a="ir-actual">Ir al contrato actual</a></div>';
     h += '<div id="vt-msg" style="min-height:18px;font-size:13.5px;font-weight:600;margin:4px 0;"></div>';
 
     h += '<div style="margin-bottom:8px;">';
     if(editable){
       h += '<button class="vt-btn red" data-a="editar">✏️ Editar datos</button>';
-      if(c.estatus === "cerrado") h += '<button class="vt-btn" data-a="actualizar">💲 Actualizar precio / elementos</button>';
+      if(c.estatus === "cerrado" && esVigente) h += '<button class="vt-btn" data-a="actualizar">💲 Actualizar precio / elementos</button>';
     }
+    if(puedeCrear()) h += '<button class="vt-btn ghost" data-a="duplicar" title="Mismo cliente, otro servicio">📑 Duplicar cliente (nuevo servicio)</button>';
     if(c.estatus === "cerrado") h += '<button class="vt-btn green" data-a="contrato">📄 Generar contrato (Word)</button>';
     h += '</div>';
 
@@ -511,11 +531,9 @@
       (filas ? '<dl class="vt-kv">' + filas + '</dl>' : '<div class="sub">Sin datos del contratante. Edita el cliente para capturarlos.</div>') + '</div>';
 
     /* Renovación */
-    if(c.estatus === "cerrado" && !c.indeterminado){
+    if(c.estatus === "cerrado" && !c.indeterminado && esVigente){
       h += '<div class="vt-card" id="vt-renov"><h3 style="margin-top:0;">Renovación del contrato</h3>';
-      if(c.renovado_en){
-        h += '<div class="vt-pill ok">Este contrato ya fue renovado</div> <a href="#" data-a="ver-nuevo">Ver el contrato nuevo</a>';
-      } else {
+      {
         var d = VC.diasEntre(VC.hoy(), c.fecha_fin);
         h += '<div class="sub">' + (d === null ? "" : (d < 0 ? "Venció hace " + (-d) + " día(s)." : "Faltan " + d + " día(s) para que termine.")) + '</div>';
         if(editable){
@@ -526,13 +544,12 @@
       }
       h += '</div>';
     }
-    if(c.renovacion_de){ h += '<div class="sub">Este contrato es renovación de otro: <a href="#" data-a="ver-previo">verlo</a></div>'; }
-
-    h += '<div class="vt-card"><h3 style="margin-top:0;">Historial de actualizaciones de precio y elementos</h3><div id="vt-hist"><div class="sub">Cargando...</div></div></div></div>';
+    h += '<div class="vt-card"><h3 style="margin-top:0;">Línea de tiempo del cliente</h3><div id="vt-hist" class="vt-tl"></div></div></div>';
     S.host.innerHTML = h;
 
     $('[data-a="lista"]').addEventListener("click", function(){ S.vista = "lista"; render(); });
     var be = $('[data-a="editar"]'); if(be) be.addEventListener("click", function(){ abrirForm(c, "editar"); });
+    var bd = $('[data-a="duplicar"]'); if(bd) bd.addEventListener("click", function(){ S.formCtx = { c: c, modo: "nuevo", dup: true }; S.vista = "form"; render(); window.scrollTo && window.scrollTo(0, 0); });
     var ba = $('[data-a="actualizar"]'); if(ba) ba.addEventListener("click", function(){ S.vista = "actualizar"; render(); });
     var bc = $('[data-a="contrato"]'); if(bc) bc.addEventListener("click", function(){ generarContrato(c, bc); });
     var bs = $('[data-a="estudio"]'); if(bs) bs.addEventListener("click", function(ev){
@@ -542,22 +559,39 @@
         root.open(r.data.signedUrl, "_blank");
       });
     });
-    var vn = $('[data-a="ver-nuevo"]'); if(vn) vn.addEventListener("click", function(ev){ ev.preventDefault(); S.actual = c.renovado_en; render(); });
-    var vp = $('[data-a="ver-previo"]'); if(vp) vp.addEventListener("click", function(ev){ ev.preventDefault(); S.actual = c.renovacion_de; render(); });
-    cargarHistorial(c);
+    var ia = $('[data-a="ir-actual"]'); if(ia) ia.addEventListener("click", function(ev){ ev.preventDefault(); S.actual = cad[cad.length - 1].id; render(); });
+    cargarHistorial(c, cad);
     var sel = $("#r-renovar"); if(sel){ sel.addEventListener("change", function(){ pintarRenovacion(c); }); pintarRenovacion(c); }
   }
 
-  function cargarHistorial(c){
-    X.sb.from("ventas_actualizaciones").select("*").eq("cliente_id", c.id).order("created_at", { ascending: false }).then(function(r){
-      var box = $("#vt-hist"); if(!box) return;
-      if(r.error){ box.innerHTML = '<div class="sub">No se pudo cargar: ' + esc(r.error.message) + '</div>'; return; }
-      var rows = r.data || [];
-      if(!rows.length){ box.innerHTML = '<div class="sub">Sin actualizaciones.</div>'; return; }
-      box.innerHTML = rows.map(function(a){
-        return '<div style="border-bottom:1px solid #eee;padding:8px 0;font-size:13.5px;"><b>' + VC.fmtFecha(a.fecha) + '</b> · ' + esc(a.usuario_nombre || "") + '<br>' +
-          'Importe: ' + VC.money(a.importe_anterior) + ' → <b>' + VC.money(a.importe_nuevo) + '</b> · Guardias: ' + (a.guardias_anterior == null ? "-" : a.guardias_anterior) + ' → <b>' + (a.guardias_nuevo == null ? "-" : a.guardias_nuevo) + '</b><br><span style="color:#5D6D7E;">Razón: ' + esc(a.motivo) + '</span></div>';
-      }).join("");
+  /* Línea de tiempo: contratos (inicial y renovaciones) + actualizaciones de precio/elementos */
+  function pintarLinea(c, cad, ups){
+    var box = $("#vt-hist"); if(!box) return;
+    var ev = [];
+    cad.forEach(function(k, i){
+      var fin = k.indeterminado ? "Indeterminado" : (VC.fmtFechaCorta(k.fecha_fin) || "sin fecha");
+      var txt = '<b>' + (i === 0 ? "Contrato inicial" : "Renovación · contrato " + (i + 1)) + '</b>' + (k.id === c.id ? ' <span class="vt-pill ok">Estás aquí</span>' : '') +
+        '<br>' + (VC.fmtFechaCorta(k.fecha_inicio) || "") + ' → ' + fin + ' · ' + VC.money(k.subtotal) + ' + IVA · ' + (k.num_guardias || 0) + ' guardia(s)';
+      if(k.renovar === "no" && !k.renovado_en) txt += '<br><span style="color:#C0392B;">No renueva: ' + esc(k.motivo_no_renueva === "Otro" ? (k.motivo_no_renueva_otro || "Otro") : (k.motivo_no_renueva || "")) + '</span>';
+      ev.push({ f: k.fecha_inicio || k.fecha_cierre || (k.created_at || "").slice(0, 10), html: txt, id: k.id, tipo: "c", o: i });
+    });
+    (ups || []).forEach(function(a){
+      ev.push({ f: a.fecha, tipo: "u", o: 0, html: '<b>Actualización de precio / elementos</b> · ' + VC.fmtFechaCorta(a.fecha) + ' · ' + esc(a.usuario_nombre || "") +
+        '<br>Importe: ' + VC.money(a.importe_anterior) + ' → <b>' + VC.money(a.importe_nuevo) + '</b> · Guardias: ' + (a.guardias_anterior == null ? "-" : a.guardias_anterior) + ' → <b>' + (a.guardias_nuevo == null ? "-" : a.guardias_nuevo) +
+        '</b><br><span style="color:#5D6D7E;">Razón: ' + esc(a.motivo) + '</span>' });
+    });
+    ev.sort(function(x, y){ return (y.f || "").localeCompare(x.f || "") || (y.o - x.o); });
+    box.innerHTML = ev.map(function(e){
+      return '<div class="it ' + (e.tipo === "u" ? "upd" : "") + (e.id === c.id ? " cur" : "") + '"><div' + (e.tipo === "c" && e.id !== c.id ? ' class="clic" data-ir="' + esc(e.id) + '"' : "") + '>' + e.html + '</div></div>';
+    }).join("") || '<div class="sub">Sin movimientos.</div>';
+    $$("[data-ir]", box).forEach(function(n){ n.addEventListener("click", function(){ S.actual = n.getAttribute("data-ir"); render(); }); });
+  }
+  function cargarHistorial(c, cad){
+    pintarLinea(c, cad, []);
+    var ids = cad.map(function(k){ return k.id; });
+    X.sb.from("ventas_actualizaciones").select("*").in("cliente_id", ids).order("created_at", { ascending: false }).then(function(r){
+      if(r.error) return;
+      pintarLinea(c, cad, r.data || []);
     });
   }
 
@@ -611,7 +645,7 @@
       ["created_at", "updated_at", "contrato_generado_at", "renovado_en", "renovar", "mismos_datos", "motivo_no_renueva", "motivo_no_renueva_otro", "estudio_path"].forEach(function(k){ delete nuevo[k]; });
       var id = uuid();
       Object.assign(nuevo, imp, per, { id: id, estatus: "cerrado", tipo_registro: "renovacion", renovacion_de: c.id, fecha_prospeccion: null, fecha_cierre: null,
-        vendedor_id: X.user.id, vendedor_nombre: X.user.nombre });
+        vendedor_id: c.vendedor_id, vendedor_nombre: c.vendedor_nombre });
       X.sb.from("clientes_ventas").insert(nuevo).then(function(r){
         if(r.error) throw new Error(r.error.message);
         return X.sb.from("clientes_ventas").update({ renovar: "si", mismos_datos: true, renovado_en: id }).eq("id", c.id);
