@@ -45,7 +45,8 @@
   }
 
   /* ---------------- estructura ---------------- */
-  function render(el){
+  function render(el, opciones){
+    if(opciones) RA.soloLectura = !!opciones.soloLectura;
     RA.host = el;
     if(!RA.f){ RA.f = { desde: haceDias(30), hasta: hoyStr(), servicio: "", supervisor: "", modo: "dia" }; }
     var h = '<h1 class="view-title">Recorridos</h1><p class="view-sub">Supervisiones, bitácoras con cliente y ubicaciones de los servicios.</p>';
@@ -355,6 +356,14 @@
     h += '<div id="sv-estado" style="font-size:13px;color:#2e9e4c;margin-bottom:10px;min-height:18px;"></div>';
     h += '<div class="panel-box" id="sv-tabla">' + tablaServiciosHTML() + '</div>';
     body.innerHTML = h;
+    if(RA.soloLectura){
+      body.insertAdjacentHTML("afterbegin", '<div class="note-box">Estás en modo de solo lectura: puedes consultar los servicios y su ubicación, pero no modificarlos.</div>');
+      Array.prototype.forEach.call(body.querySelectorAll("button"), function(b){ b.style.display = "none"; });
+      Array.prototype.forEach.call(body.querySelectorAll("input,textarea,select"), function(i){ i.disabled = true; });
+      var ma = body.querySelectorAll('[data-a="mapa"]'); Array.prototype.forEach.call(ma, function(b){ b.style.display = ""; });
+      conectarTabla();
+      return;
+    }
     $("sv-nuevo").addEventListener("click", function(){ agregarFila(false); });
     var bo = $("sv-oficina"); if(bo) bo.addEventListener("click", function(){ agregarFila(true); });
     $("sv-ubicar-todos").addEventListener("click", ubicarTodos);

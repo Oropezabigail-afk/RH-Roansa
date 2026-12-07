@@ -280,6 +280,8 @@ var state = {
   autos: [],
   valeCounter: 1,
   currentRole: "admin",
+  currentRol: "",
+  permisos: {},
   currentUserName: "",
   currentUserId: "",
   currentUserAvatarPath: "",
@@ -567,7 +569,7 @@ function opcionesServicioHTML(actual){
   return html;
 }
 function subirMachoteContrato(empresa, tipo, blobOrFile, nombreArchivo, cb){
-  if(!sb || isConsulta()){ if(cb) cb(false, "Sin permiso."); return; }
+  if(!sb || !esSuperAdmin()){ if(cb) cb(false, "Sin permiso."); return; }
   var path = "machotes/" + empresa + "_" + tipo + ".docx";
   sb.storage.from("documentos").upload(path, blobOrFile, { upsert: true, contentType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" }).then(function(res){
     if(res.error){ if(cb) cb(false, res.error.message); return; }
@@ -587,7 +589,7 @@ function extraerMachoteLegadoBase64(legacy, empresa, tipo){
   return norm[tipo] || "";
 }
 function migrarMachotesLegadoSiHaceFalta(legacyMachotes){
-  if(!legacyMachotes || !sb || isConsulta()) return;
+  if(!legacyMachotes || !sb || !esSuperAdmin()) return;
   var combos = [["ROANSA","PRUEBA"],["ROANSA","INDETERMINADO"],["SPG","PRUEBA"],["SPG","INDETERMINADO"]];
   combos.forEach(function(c){
     var empresa = c[0], tipo = c[1];
@@ -654,7 +656,7 @@ function subirFotoEmpleado(empleadoId, blobOrFile, cb){
   });
 }
 function migrarFotosEmpleadosLegado(){
-  if(!sb || isConsulta()) return;
+  if(!sb || !esSuperAdmin()) return;
   sb.from("empleados").select("id,foto").not("foto", "is", null).then(function(res){
     if(res.error || !res.data || !res.data.length) return;
     res.data.forEach(function(row){
@@ -904,11 +906,20 @@ function cargarPerfilYEntrar(user){
       window.location.replace("recorridos/");
       return;
     }
+    state.currentRol = res.data.rol;
     state.currentRole = (res.data.rol === "administrador") ? "admin" : "consulta";
     state.currentUserName = res.data.nombre || user.email || "";
     state.currentUserId = user.id;
     state.currentUserAvatarPath = res.data.avatar_path || "";
-    showApp();
+    cargarPermisosDelRol(res.data.rol).then(function(){
+      if(!puedeVer("panel") && !MODULOS_MENU.some(function(m){ return puedeVer(m.key); })){
+        byId("loginError").textContent = "Tu perfil no tiene secciones asignadas. Contacta a la administradora.";
+        byId("loginScreen").style.display = "flex";
+        sb.auth.signOut();
+        return;
+      }
+      showApp();
+    });
   }).catch(function(){
     byId("loginError").textContent = "No se pudo validar tu perfil. Revisa tu conexión e intenta de nuevo.";
     byId("loginScreen").style.display = "flex";
@@ -950,7 +961,52 @@ function showApp(){
     migrarFotosEmpleadosLegado();
   });
 }
-function isConsulta(){ return state.currentRole === "consulta"; }
+/* ================= PERMISOS POR PERFIL ================= */
+var ROLES_ETIQUETA = { administrador:"Super administrador", consulta:"Observador", coordinadora:"Coordinadora general", auxiliar:"Auxiliar administrativo", vendedor:"Ventas", supervisor:"Supervisor" };
+var MODULOS_MENU = [
+  { key:"panel", label:"Panel" },
+  { key:"empleados", label:"Empleados" },
+  { key:"alta", label:"Dar de alta" },
+  { key:"calendario", label:"Calendario" },
+  { key:"machotes", label:"Machotes" },
+  { key:"inventario", label:"Inventario", vista:"uniformes" },
+  { key:"recorridos", label:"Recorridos" },
+  { key:"ventas", label:"Ventas" },
+  { key:"reclutamiento", label:"Reclutamiento" }
+];
+/* A qué sección pertenece cada pantalla */
+var MODULO_DE_VISTA = { panel:"panel", empleados:"empleados", ficha:"empleados", alta:"alta", credencial:"alta", contrato:"alta", calendario:"calendario", machotes:"machotes",
+  usuarios:"usuarios", autoficha:"inventario", uniformes:"inventario", vale:"inventario", recorridos:"recorridos", ventas:"ventas", reclutamiento:"reclutamiento" };
+/* Respaldo por si aún no existe la tabla permisos_rol (migración 20); la fuente real es la base de datos */
+var PERMISOS_BASE = (function(){
+  var t = function(l, e){ var o = {}; l.forEach(function(m){ o[m] = { ver:true, editar:!!e }; }); return o; };
+  var todos = ["panel","empleados","alta","calendario","machotes","inventario","recorridos","ventas","reclutamiento","usuarios"];
+  return {
+    administrador: t(todos.concat(["avisos_ventas"]), true),
+    consulta: t(["panel","empleados","calendario","inventario","recorridos","ventas","reclutamiento","avisos_ventas"], false),
+    coordinadora: t(["panel","empleados","alta","calendario","inventario","recorridos","reclutamiento","avisos_ventas"], true),
+    auxiliar: t(["panel","empleados","alta","calendario","inventario","reclutamiento","avisos_ventas"], true),
+    vendedor: t(["ventas"], true),
+    supervisor: t(["recorridos"], true)
+  };
+})();
+function cargarPermisosDelRol(rol){
+  state.permisos = PERMISOS_BASE[rol] || {};
+  return sb.from("permisos_rol").select("modulo,ver,editar").eq("rol", rol).then(function(res){
+    if(res.error || !res.data || !res.data.length) return;
+    var o = {};
+    res.data.forEach(function(r){ o[r.modulo] = { ver: !!r.ver, editar: !!r.editar }; });
+    state.permisos = o;
+  }).catch(function(){});
+}
+function puedeVer(m){ return !!(state.permisos[m] && state.permisos[m].ver); }
+function puedeEditar(m){ return !!(state.permisos[m] && state.permisos[m].editar); }
+function esSuperAdmin(){ return state.currentRol === "administrador"; }
+/* "Solo lectura" depende de la sección donde estás parado */
+function isConsulta(){
+  var m = MODULO_DE_VISTA[state.view] || "empleados";
+  return !puedeEditar(m);
+}
 function ocultarSiConsulta(el){
   if(!isConsulta() || !el) return;
   var nodos = el.querySelectorAll('.mut-accion, input[type="file"]');
@@ -959,27 +1015,19 @@ function ocultarSiConsulta(el){
 
 /* ================= NAVEGACIÓN ================= */
 function renderSidebar(){
-  var items = [
-    { key:"panel", label:"Panel" },
-    { key:"empleados", label:"Empleados" },
-    { key:"alta", label:"Dar de alta" },
-    { key:"calendario", label:"Calendario" },
-    { key:"machotes", label:"Machotes" },
-    { key:"uniformes", label:"Inventario" },
-    { key:"recorridos", label:"Recorridos" },
-    { key:"ventas", label:"Ventas" }
-  ];
+  var items = MODULOS_MENU;
   var html = '<div class="sidebar-logo-box">' + logoFullHTML(42) + '</div>';
-  html += '<div id="sidebarAvatarBox" style="display:flex;justify-content:center;margin:0 0 18px;'+(isConsulta()?"":"cursor:pointer;")+'" title="'+(isConsulta()?"":"Cambiar foto de usuarios")+'"></div>';
+  html += '<div id="sidebarAvatarBox" style="display:flex;justify-content:center;margin:0 0 18px;'+(puedeVer("usuarios")?"cursor:pointer;":"")+'" title="'+(puedeVer("usuarios")?"Cambiar foto de usuarios":"")+'"></div>';
   html += '<nav class="sidebar-nav">';
   for(var i=0;i<items.length;i++){
     var it = items[i];
-    if((it.key === "alta" || it.key === "recorridos") && isConsulta()) continue;
-    var activeClass = (state.view === it.key || (it.key==="empleados" && state.view==="ficha") || (it.key==="alta" && (state.view==="credencial"||state.view==="contrato")) || (it.key==="uniformes" && state.view==="vale")) ? " active" : "";
-    html += '<button class="'+ (activeClass ? "active" : "") +'" data-nav="'+it.key+'">' + it.label + '</button>';
+    if(!puedeVer(it.key)) continue;
+    var nav = it.vista || it.key;
+    var activeClass = (state.view === nav || (nav==="empleados" && state.view==="ficha") || (nav==="alta" && (state.view==="credencial"||state.view==="contrato")) || (nav==="uniformes" && (state.view==="vale"||state.view==="autoficha"))) ? " active" : "";
+    html += '<button class="'+ (activeClass ? "active" : "") +'" data-nav="'+nav+'">' + it.label + '</button>';
   }
   html += '</nav>';
-  html += '<div class="sidebar-foot">ROANSA &amp; SPG<br>' + esc(state.currentUserName || "") + '<br>' + (isConsulta() ? "Perfil: Consulta" : "Perfil: Administrador") + '<br><button id="btnCerrarSesion" style="margin-top:8px;background:transparent;border:1px solid #444;color:#ccc;border-radius:6px;padding:5px 10px;font-size:11px;">Cerrar sesión</button></div>';
+  html += '<div class="sidebar-foot">ROANSA &amp; SPG<br>' + esc(state.currentUserName || "") + '<br>' + ("Perfil: " + (ROLES_ETIQUETA[state.currentRol] || state.currentRol)) + '<br><button id="btnCerrarSesion" style="margin-top:8px;background:transparent;border:1px solid #444;color:#ccc;border-radius:6px;padding:5px 10px;font-size:11px;">Cerrar sesión</button></div>';
   byId("sidebar").innerHTML = html;
   var btns = byId("sidebar").querySelectorAll("[data-nav]");
   for(var j=0;j<btns.length;j++){
@@ -988,7 +1036,7 @@ function renderSidebar(){
   var outBtn = byId("btnCerrarSesion");
   if(outBtn) outBtn.addEventListener("click", cerrarSesion);
   var avatarBox = byId("sidebarAvatarBox");
-  if(avatarBox && !isConsulta()){
+  if(avatarBox && puedeVer("usuarios")){
     avatarBox.addEventListener("click", function(){ switchView("usuarios"); });
   }
   cargarAvatarSidebar();
@@ -999,7 +1047,7 @@ function actualizarNavActiva(){
   var btns = box.querySelectorAll("[data-nav]");
   for(var i=0;i<btns.length;i++){
     var key = btns[i].getAttribute("data-nav");
-    var activo = (state.view === key || (key==="empleados" && state.view==="ficha") || (key==="alta" && (state.view==="credencial"||state.view==="contrato")) || (key==="uniformes" && state.view==="vale"));
+    var activo = (state.view === key || (key==="empleados" && state.view==="ficha") || (key==="alta" && (state.view==="credencial"||state.view==="contrato")) || (key==="uniformes" && (state.view==="vale"||state.view==="autoficha")));
     if(activo) btns[i].classList.add("active"); else btns[i].classList.remove("active");
   }
 }
@@ -1012,7 +1060,7 @@ function cargarAvatarSidebar(){
   });
 }
 function switchView(name, param){
-  if((name === "alta" || name === "recorridos") && isConsulta()){ name = "panel"; }
+  if(!puedeVer(MODULO_DE_VISTA[name] || "empleados")){ name = "panel"; }
   state.view = name;
   state.viewParam = param;
   if(name === "alta" && !state.altaDraft){ state.altaStep = 1; state.altaDraft = newAltaDraft(); }
@@ -1037,6 +1085,7 @@ function renderMain(){
   if(state.view === "vale") return renderValeView(el, state.viewParam);
   if(state.view === "recorridos") return renderRecorridosAdminView(el);
   if(state.view === "ventas") return renderVentasAdminView(el);
+  if(state.view === "reclutamiento") return renderReclutamientoView(el);
   el.innerHTML = '<div class="empty-msg">Vista no encontrada.</div>';
 }
 
@@ -1060,8 +1109,14 @@ function renderRecorridosAdminView(el){
   ]).then(function(){ return cargarScriptUnaVez("recorridos/recorridos-comun.js"); })
     .then(function(){ return cargarScriptUnaVez("recorridos/recorridos-pdf.js"); })
     .then(function(){ return cargarScriptUnaVez("recorridos/recorridos-admin.js"); })
-    .then(function(){ if(state.view === "recorridos") window.RecAdmin.render(el); })
+    .then(function(){ if(state.view === "recorridos") window.RecAdmin.render(el, { soloLectura: !puedeEditar("recorridos") }); })
     .catch(function(e){ el.innerHTML = '<div class="empty-msg">No se pudo cargar el módulo de recorridos: ' + esc(e.message || e) + '<br>Revisa tu conexión e intenta de nuevo.</div>'; });
+}
+
+/* ================= RECLUTAMIENTO (se construirá más adelante) ================= */
+function renderReclutamientoView(el){
+  el.innerHTML = '<h1 class="view-title">Reclutamiento</h1><p class="view-sub">Vacantes, candidatos y seguimiento de contratación.</p>' +
+    '<div class="panel-box"><div class="empty-msg">Esta sección se está preparando. Muy pronto la vas a poder usar aquí.</div></div>';
 }
 
 /* ================= VENTAS (módulo de ventas; se carga solo al abrirlo) ================= */
@@ -1081,7 +1136,7 @@ function renderVentasAdminView(el){
       if(state.view !== "ventas") return;
       return window.VentasUI.mount(el, {
         sb: sb, user: { id: state.currentUserId, nombre: state.currentUserName },
-        rol: isConsulta() ? "consulta" : "administrador", empresas: empresasParaContrato()
+        rol: puedeEditar("ventas") ? "administrador" : "consulta", empresas: empresasParaContrato()
       }).then(function(){
         if(state.ventasAbrirId){ window.VentasUI.abrir(state.ventasAbrirId); state.ventasAbrirId = null; }
       });
@@ -1089,49 +1144,68 @@ function renderVentasAdminView(el){
     .catch(function(e){ el.innerHTML = '<div class="empty-msg">No se pudo cargar el módulo de ventas: ' + esc(e.message || e) + '<br>Revisa tu conexión e intenta de nuevo.</div>'; });
 }
 
-/* ---- Notificaciones del Panel: renovaciones a 30 días y cierres de ventas ---- */
+/* ---- Notificaciones del Panel: cierres/renovaciones de Ventas y contratos por vencer (30 días).
+   No llevan importes: solo lo necesario para contratar (servicio, guardias, turnos, inicio, dirección). ---- */
+function detalleAvisoHTML(prods, numGuardias, inicio, direccion){
+  var partes = [];
+  var lista = (prods || []).map(function(p){ return p.guardias + " guardia(s) turno " + p.turno; }).join("; ");
+  if(lista) partes.push("<b>Personal:</b> " + esc(lista));
+  else if(numGuardias) partes.push("<b>Guardias:</b> " + esc(numGuardias));
+  if(inicio) partes.push("<b>Inicio:</b> " + esc(fmtDate(inicio)));
+  if(direccion) partes.push("<b>Dirección:</b> " + esc(direccion));
+  return partes.length ? '<div style="font-size:12.5px;color:#555;margin-top:3px;">' + partes.join(" &middot; ") + '</div>' : "";
+}
 function cargarNotificacionesPanel(){
   var box = byId("panelNotif");
   if(!box || !sb) return;
-  var hoy = new Date(); var limite = new Date(hoy.getTime() + 30*86400000);
-  var limIso = limite.getFullYear() + "-" + ("0"+(limite.getMonth()+1)).slice(-2) + "-" + ("0"+limite.getDate()).slice(-2);
-  var pN = sb.from("notificaciones").select("*").eq("leida", false).order("created_at", { ascending:false }).limit(50);
-  var pR = sb.from("clientes_ventas").select("id,cliente_nombre,servicio_nombre,vendedor_nombre,fecha_fin,renovar,motivo_no_renueva,renovado_en,estatus,indeterminado")
-    .eq("estatus", "cerrado").eq("indeterminado", false).is("renovado_en", null).not("fecha_fin", "is", null).lte("fecha_fin", limIso).order("fecha_fin");
-  Promise.all([pN, pR]).then(function(r){
+  var pN = sb.from("notificaciones").select("*").order("created_at", { ascending:false }).limit(60);
+  var pV = sb.from("notificaciones_vistas").select("notificacion_id").limit(2000);
+  var pR = sb.rpc("renovaciones_por_vencer", { dias: 30 });
+  Promise.all([pN, pV, pR]).then(function(r){
     var b2 = byId("panelNotif"); if(!b2) return;
-    if(r[0].error && r[1].error){
-      b2.innerHTML = '<div class="empty-msg">Las notificaciones de ventas aparecerán aquí cuando corras la migración 19 en Supabase.</div>'; return;
+    if(r[0].error && r[2].error){
+      b2.innerHTML = '<div class="empty-msg">Las notificaciones de ventas aparecerán aquí cuando corras la migración 20 en Supabase.</div>'; return;
     }
-    var notifs = r[0].data || [], renov = r[1].data || [];
+    var vistas = {};
+    ((r[1] && r[1].data) || []).forEach(function(v){ vistas[v.notificacion_id] = true; });
+    var notifs = ((r[0] && r[0].data) || []).filter(function(n){ return !vistas[n.id]; });
+    var renov = (r[2] && r[2].data) || [];
+    var hoy = new Date();
     var total = notifs.length + renov.length;
+    var puedeMarcar = puedeEditar("avisos_ventas");
+    var abreVentas = puedeVer("ventas");
     var h = '<div class="notif-head"><h3 style="margin:0;">🔔 Notificaciones ' + (total ? '<span class="pill pill-warn">' + total + '</span>' : '') + '</h3></div>';
     if(!total){ h += '<div class="empty-msg">Sin notificaciones pendientes. ✓</div>'; }
     notifs.forEach(function(n){
       var f = new Date(n.created_at);
       var fecha = f.getDate() + "/" + (f.getMonth()+1) + "/" + f.getFullYear();
-      h += '<div class="list-row notif-row" data-notif-cliente="' + esc(n.cliente_id || "") + '" style="cursor:pointer;"><span>' + (n.tipo === "renovacion" ? "🔁 " : "🤝 ") + esc(n.mensaje) + ' <span style="color:#888;font-size:12px;">· ' + fecha + '</span></span>' +
-        (isConsulta() ? '' : '<button class="btn small secondary" data-notif-leida="' + esc(n.id) + '">Marcar como vista</button>') + '</div>';
+      var d = n.detalle || {};
+      h += '<div class="list-row notif-row" data-notif-cliente="' + esc(n.cliente_id || "") + '" style="' + (abreVentas ? "cursor:pointer;" : "") + '"><span>' + (n.tipo === "renovacion" ? "🔁 " : "🤝 ") + esc(n.mensaje) + ' <span style="color:#888;font-size:12px;">· ' + fecha + '</span>' +
+        detalleAvisoHTML(d.productos, d.num_guardias, d.fecha_inicio, d.direccion_servicio) + '</span>' +
+        (puedeMarcar ? '<button class="btn small secondary" data-notif-leida="' + esc(n.id) + '">Marcar como vista</button>' : '') + '</div>';
     });
     renov.forEach(function(c){
       var d = Math.round((new Date(c.fecha_fin + "T00:00:00") - new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate())) / 86400000);
       var estado = c.renovar === "no" ? ' · <b style="color:#c8202f;">No renueva</b>' + (c.motivo_no_renueva ? ' (' + esc(c.motivo_no_renueva) + ')' : '') : (c.renovar === "si" ? ' · <b style="color:#2e9e4c;">Dijo que sí</b>' : ' · sin decisión');
-      h += '<div class="list-row notif-row" data-notif-cliente="' + esc(c.id) + '" style="cursor:pointer;"><span>📅 Renovar contrato: <b>' + esc(c.cliente_nombre) + '</b> (' + esc(c.servicio_nombre) + ')' + estado + '</span><span class="pill ' + (d <= 7 ? "pill-warn" : "") + '">' + (d < 0 ? "vencido hace " + (-d) + " día(s)" : (d === 0 ? "vence hoy" : "en " + d + " día(s)")) + '</span></div>';
+      h += '<div class="list-row notif-row" data-notif-cliente="' + esc(c.cliente_id) + '" style="' + (abreVentas ? "cursor:pointer;" : "") + '"><span>📅 Renovar contrato: <b>' + esc(c.cliente_nombre) + '</b> (' + esc(c.servicio_nombre) + ')' + estado +
+        detalleAvisoHTML(c.productos, c.num_guardias, null, c.direccion_servicio) + '</span><span class="pill ' + (d <= 7 ? "pill-warn" : "") + '">' + (d < 0 ? "vencido hace " + (-d) + " día(s)" : (d === 0 ? "vence hoy" : "en " + d + " día(s)")) + '</span></div>';
     });
     b2.innerHTML = h;
-    Array.prototype.forEach.call(b2.querySelectorAll("[data-notif-cliente]"), function(row){
-      row.addEventListener("click", function(ev){
-        if(ev.target.closest("[data-notif-leida]")) return;
-        var cid = row.getAttribute("data-notif-cliente");
-        if(cid){ state.ventasAbrirId = cid; }
-        switchView("ventas");
+    if(abreVentas){
+      Array.prototype.forEach.call(b2.querySelectorAll("[data-notif-cliente]"), function(row){
+        row.addEventListener("click", function(ev){
+          if(ev.target.closest("[data-notif-leida]")) return;
+          var cid = row.getAttribute("data-notif-cliente");
+          if(cid){ state.ventasAbrirId = cid; }
+          switchView("ventas");
+        });
       });
-    });
+    }
     Array.prototype.forEach.call(b2.querySelectorAll("[data-notif-leida]"), function(btn){
       btn.addEventListener("click", function(ev){
         ev.stopPropagation();
         btn.disabled = true;
-        sb.from("notificaciones").update({ leida: true, leida_por: state.currentUserName || "", leida_at: new Date().toISOString() }).eq("id", btn.getAttribute("data-notif-leida")).then(function(){ cargarNotificacionesPanel(); });
+        sb.from("notificaciones_vistas").upsert({ usuario_id: state.currentUserId, notificacion_id: btn.getAttribute("data-notif-leida") }, { onConflict: "usuario_id,notificacion_id", ignoreDuplicates: true }).then(function(){ cargarNotificacionesPanel(); });
       });
     });
   });
@@ -1192,7 +1266,9 @@ function renderPanelView(el){
   var html = '';
   html += '<h1 class="view-title">Panel</h1>';
   html += '<p class="view-sub">Resumen general de recursos humanos &middot; ROANSA &amp; SPG</p>';
-  html += '<div class="panel-box" id="panelNotif" style="border-left:5px solid #c8202f;margin-bottom:22px;"><div class="empty-msg">Cargando notificaciones...</div></div>';
+  if(puedeVer("avisos_ventas")){
+    html += '<div class="panel-box" id="panelNotif" style="border-left:5px solid #c8202f;margin-bottom:22px;"><div class="empty-msg">Cargando notificaciones...</div></div>';
+  }
 
   html += '<div class="cards-grid">';
   html += '<div class="stat-card"><div class="num">'+totalActivos+'</div><div class="lbl">Total de empleados</div></div>';
@@ -1279,7 +1355,7 @@ function renderPanelView(el){
   }
   html += '</div>';
 
-  if(!isConsulta()){
+  if(esSuperAdmin()){
     html += '<div class="panel-box" style="margin-top:20px;"><h3>Respaldo de datos</h3>';
     html += '<div class="note-box">Descarga un archivo con toda la información del sistema (empleados, machotes, inventario, calendario) como respaldo propio. Puedes usarlo después para restaurar todo si hace falta.</div>';
     html += '<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">';
@@ -1347,7 +1423,7 @@ function renderEmpleadosView(el){
   for(i=0;i<areas.length;i++){ html += '<option value="'+esc(areas[i])+'">'+esc(areas[i])+'</option>'; }
   html += '</select>';
   html += '<select id="empFiltroStatus"><option value="">Todos los status</option><option value="Activo">Activo</option><option value="Baja">Baja</option></select>';
-  html += '<button class="btn" data-nav="alta">+ Dar de alta</button>';
+  if(puedeVer("alta")) html += '<button class="btn" data-nav="alta">+ Dar de alta</button>';
   html += '</div>';
   html += '<div id="empGridContainer"></div>';
   el.innerHTML = html;
@@ -1356,7 +1432,8 @@ function renderEmpleadosView(el){
   byId("empFiltroEmpresa").addEventListener("change", renderEmpGrid);
   byId("empFiltroArea").addEventListener("change", renderEmpGrid);
   byId("empFiltroStatus").addEventListener("change", renderEmpGrid);
-  el.querySelector('[data-nav="alta"]').addEventListener("click", function(){ switchView("alta"); });
+  var btnAltaEmp = el.querySelector('[data-nav="alta"]');
+  if(btnAltaEmp) btnAltaEmp.addEventListener("click", function(){ switchView("alta"); });
 
   renderEmpGrid();
 }
@@ -1476,21 +1553,26 @@ function renderFichaView(el, id){
   html += '<div id="fichaValesContainer">' + fichaValesListaHTML(e) + '</div>';
 
   html += '<div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:18px;">';
-  html += '<button class="btn" data-action="credencial">Generar / Ver credencial</button>';
-  html += '<button class="btn blue" data-action="contrato">Generar / Ver contrato</button>';
-  html += '<button class="btn secondary" data-action="vale">Vale de uniforme</button>';
+  if(puedeVer("alta")){
+    html += '<button class="btn" data-action="credencial">Generar / Ver credencial</button>';
+    html += '<button class="btn blue" data-action="contrato">Generar / Ver contrato</button>';
+  }
+  if(puedeEditar("inventario")) html += '<button class="btn secondary" data-action="vale">Vale de uniforme</button>';
   html += '</div>';
 
   html += '</div>';
   el.innerHTML = html;
 
   el.querySelector('[data-nav="empleados"]').addEventListener("click", function(){ switchView("empleados"); });
-  el.querySelector('[data-action="credencial"]').addEventListener("click", function(){
+  var bCred = el.querySelector('[data-action="credencial"]');
+  if(bCred) bCred.addEventListener("click", function(){
     if(!e.folio) asignarFolio(e);
     switchView("credencial", e.id);
   });
-  el.querySelector('[data-action="contrato"]').addEventListener("click", function(){ switchView("contrato", e.id); });
-  el.querySelector('[data-action="vale"]').addEventListener("click", function(){ switchView("vale", e.id); });
+  var bCont = el.querySelector('[data-action="contrato"]');
+  if(bCont) bCont.addEventListener("click", function(){ switchView("contrato", e.id); });
+  var bVale = el.querySelector('[data-action="vale"]');
+  if(bVale) bVale.addEventListener("click", function(){ switchView("vale", e.id); });
   el.querySelector('[data-action="editar-ficha"]').addEventListener("click", function(){
     byId("fichaEditContainer").innerHTML = fichaEditFormHTML(e);
     byId("fichaDatagrid").style.display = "none";
@@ -2223,10 +2305,12 @@ function renderContratoView(el, id){
   html += '<h1 class="view-title">Contrato &middot; '+esc(e.nombre)+' <span class="pill '+(e.empresa==="ROANSA"?"pill-roansa":"pill-spg")+'">'+e.empresa+'</span></h1>';
   if(!machotesEmpresa.PRUEBA && !machotesEmpresa.INDETERMINADO){
     html += '<div class="note-box">No hay ningún machote de Word configurado para '+e.empresa+'. Ve a la sección Machotes para subir un archivo .docx (a prueba y/o indeterminado) o usar el ejemplo.</div>';
-    html += '<button class="btn secondary" data-action="ir-machotes">Ir a Machotes</button>';
+    if(puedeVer("machotes")) html += '<button class="btn secondary" data-action="ir-machotes">Ir a Machotes</button>';
+    else html += '<div class="note-box">Pídele a la administradora que cargue el machote.</div>';
     el.innerHTML = html;
     el.querySelector('[data-nav="ficha"]').addEventListener("click", function(){ switchView("ficha", e.id); });
-    el.querySelector('[data-action="ir-machotes"]').addEventListener("click", function(){ switchView("machotes"); });
+    var bIrM = el.querySelector('[data-action="ir-machotes"]');
+    if(bIrM) bIrM.addEventListener("click", function(){ switchView("machotes"); });
     return;
   }
   var tipoInicial = e.tipo_contrato === "INDETERMINADO" ? "INDETERMINADO" : "PRUEBA";
@@ -2399,7 +2483,7 @@ function wireMachoteBox(empresa){
 function renderUsuariosView(el){
   var html = '<a class="back-link" data-nav="panel">&larr; Volver al Panel</a>';
   html += '<h1 class="view-title">Usuarios del sistema</h1>';
-  html += '<p class="view-sub">Foto de cada cuenta de acceso. El correo, la contraseña y el permiso (Administrador/Consulta) se manejan desde Supabase, como ya lo haces.</p>';
+  html += '<p class="view-sub">Foto de cada cuenta de acceso. El correo, la contraseña y el perfil (Super administrador, Observador, Coordinadora general, Auxiliar administrativo, Ventas o Supervisor) se manejan desde Supabase, como ya lo haces.</p>';
   html += '<div id="usuariosLista"><div class="empty-msg">Cargando...</div></div>';
   el.innerHTML = html;
   el.querySelector('[data-nav="panel"]').addEventListener("click", function(){ switchView("panel"); });
@@ -2416,7 +2500,7 @@ function renderUsuariosView(el){
       h += '<div class="doc-row" data-usuario="'+esc(p.id)+'">';
       h += '<div style="display:flex;align-items:center;gap:12px;">';
       h += '<div class="usuario-avatar-box" data-avatar-box="'+esc(p.id)+'" style="width:44px;height:44px;border-radius:50%;background:#eee;display:flex;align-items:center;justify-content:center;font-weight:700;color:#999;overflow:hidden;">'+esc((p.nombre||"?").charAt(0).toUpperCase())+'</div>';
-      h += '<div><div style="font-weight:600;">'+esc(p.nombre||"(sin nombre)")+'</div><div style="font-size:12px;color:#777;">'+(p.rol==="administrador"?"Administrador":(p.rol==="supervisor"?"Supervisor":(p.rol==="vendedor"?"Vendedor":"Consulta")))+'</div></div>';
+      h += '<div><div style="font-weight:600;">'+esc(p.nombre||"(sin nombre)")+'</div><div style="font-size:12px;color:#777;">'+(ROLES_ETIQUETA[p.rol] || p.rol)+'</div></div>';
       h += '</div>';
       h += '<div class="doc-controls"><input type="file" accept="image/*" data-avatar-file="'+esc(p.id)+'"><span class="doc-upload-status" data-avatar-status="'+esc(p.id)+'" style="font-size:12px;color:#888;"></span></div>';
       h += '</div>';
