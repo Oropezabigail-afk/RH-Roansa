@@ -558,7 +558,7 @@ function cargarListasDesdeSupabase(){
    Servicios y ubicaciones), para que todos los empleados se capturen con el mismo nombre. */
 function opcionesServicioHTML(actual){
   var lista = (state.servicios || []).slice();
-  if(lista.indexOf("Administrativos") === -1) lista.push("Administrativos");
+  ["ADMINISTRATIVOS","COMODINES"].forEach(function(x){ if(lista.indexOf(x) === -1) lista.push(x); });
   var html = '<option value="">Sin servicio asignado</option>';
   var hallado = false;
   for(var i=0;i<lista.length;i++){

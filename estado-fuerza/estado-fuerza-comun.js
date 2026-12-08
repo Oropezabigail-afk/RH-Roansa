@@ -22,7 +22,7 @@
   var TIPOS_PERSONAL = {
     guardia: "Guardia", comodin: "Comodín", administrativo: "Administrativo", campo: "Campo"
   };
-  var SECCION_TIPO = { comodin: "Comodines", administrativo: "Administrativos", campo: "Campo" };
+  var SECCION_TIPO = { comodin: "COMODINES", administrativo: "ADMINISTRATIVOS", campo: "CAMPO" };
   var TURNOS = ["12 X 24", "12 X 12", "24 X 24", "12 X 36", "48 X 48", "48 X 48 X 72", "24 X 48"];
 
   function hoyMX(){
@@ -86,7 +86,7 @@
       var oa = orden[a.nombre] != null ? orden[a.nombre] : 9, ob = orden[b.nombre] != null ? orden[b.nombre] : 9;
       return oa !== ob ? oa - ob : a.nombre.localeCompare(b.nombre, "es");
     });
-    var fijas = ["Comodines", "Administrativos", "Campo"];
+    var fijas = ["COMODINES", "ADMINISTRATIVOS", "CAMPO"];
     lista.forEach(function(E){
       var gs = Object.keys(E.grupos).map(function(k){ return E.grupos[k]; });
       gs.sort(function(a, b){
@@ -141,8 +141,11 @@
     est.empresas.forEach(function(E){
       out.push("*" + E.nombre + "*");
       E.listaGrupos.forEach(function(g){
+        /* los que están de descanso no se anotan en el texto */
+        var ms = g.miembros.filter(function(m){ return m.estatus !== "descanso"; });
+        if(!ms.length) return;
         out.push("*" + g.nombre + "*");
-        g.miembros.forEach(function(m){ out.push(lineaPersona(m)); });
+        ms.forEach(function(m){ out.push(lineaPersona(m)); });
         out.push("");
       });
     });
