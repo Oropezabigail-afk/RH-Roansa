@@ -343,11 +343,11 @@ function money(n){
 var _logoIdCounter = 0;
 function logoMarkSVG(size){
   var s = size || 44;
-  return '<svg width="'+s+'" height="'+s+'" viewBox="0 0 140 140" xmlns="http://www.w3.org/2000/svg">' +
-    '<polygon points="35,20 105,20 70,70" fill="#c8202f"/>' +
-    '<polygon points="10,70 35,20 70,70" fill="#c9c9c9"/>' +
-    '<polygon points="35,120 10,70 70,70" fill="#c8202f"/>' +
-    '<polygon points="105,120 35,120 70,70" fill="#c9c9c9"/>' +
+  return '<svg width="'+Math.round(s*114/133)+'" height="'+s+'" viewBox="0 0 114 133" xmlns="http://www.w3.org/2000/svg">' +
+    '<polygon points="38,0 0,66.5 76,66.5" fill="#c9c9c9"/>' +
+    '<polygon points="38,0 114,0 76,66.5" fill="#c8202f"/>' +
+    '<polygon points="0,66.5 76,66.5 38,133" fill="#c8202f"/>' +
+    '<polygon points="76,66.5 38,133 114,133" fill="#c9c9c9"/>' +
     '</svg>';
 }
 function logoFullHTML(size){

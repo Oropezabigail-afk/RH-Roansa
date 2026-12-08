@@ -65,7 +65,7 @@ function q(id){ return document.getElementById(id); }
 var instalarEvt = null;
 
 function logo(size){
-  return '<div style="display:flex;align-items:center;gap:10px;"><svg width="'+size+'" height="'+size+'" viewBox="0 0 140 140"><polygon points="35,20 105,20 70,70" fill="#c8202f"/><polygon points="10,70 35,20 70,70" fill="#c9c9c9"/><polygon points="35,120 10,70 70,70" fill="#c8202f"/><polygon points="105,120 35,120 70,70" fill="#c9c9c9"/></svg>' +
+  return '<div style="display:flex;align-items:center;gap:10px;"><svg width="'+Math.round(size*114/133)+'" height="'+size+'" viewBox="0 0 114 133"><polygon points="38,0 0,66.5 76,66.5" fill="#c9c9c9"/><polygon points="38,0 114,0 76,66.5" fill="#c8202f"/><polygon points="0,66.5 76,66.5 38,133" fill="#c8202f"/><polygon points="76,66.5 38,133 114,133" fill="#c9c9c9"/></svg>' +
     '<div style="line-height:1.05;"><div style="font-weight:800;font-size:'+Math.round(size*0.5)+'px;letter-spacing:1px;"><span style="color:#c8202f;">ROA</span><span style="color:#231f20;">NSA</span></div><div style="font-size:'+Math.round(size*0.19)+'px;color:#5a5a5a;letter-spacing:1.5px;">SEGURIDAD PRIVADA</div></div></div>';
 }
 function mostrarLogin(msg){
