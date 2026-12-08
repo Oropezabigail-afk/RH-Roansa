@@ -168,15 +168,16 @@
   function tabTexto(){
     var t = EF.generarTexto(S.fecha, S.plantilla, S.registros, S.vacantes);
     S.texto = t;
-    return '<div class="ef-card"><div class="ef-bar"><button class="ef-btn green" data-copiar="1">Copiar texto</button>' +
-      '<a class="ef-btn red" style="text-decoration:none;display:inline-block;" target="_blank" rel="noopener" href="https://wa.me/?text=' + encodeURIComponent(t) + '">Abrir en WhatsApp</a></div>' +
+    var aviso = S.pendienteAvance ? '<p class="sub" style="margin:0 0 8px;">Cuando copies o envíes el texto y salgas de esta pantalla, el estado pasará al día siguiente en blanco. Las vacantes se quedan hasta que las marques como cubiertas. Puedes regresar al día con ‹.</p>' : "";
+    return '<div class="ef-card">' + aviso + '<div class="ef-bar"><button class="ef-btn green" data-copiar="1">Copiar texto</button>' +
+      '<a class="ef-btn red" data-wa="1" style="text-decoration:none;display:inline-block;" target="_blank" rel="noopener" href="https://wa.me/?text=' + encodeURIComponent(t) + '">Abrir en WhatsApp</a></div>' +
       '<textarea class="ef-txt" id="ef-texto" readonly>' + esc(t) + '</textarea></div>';
   }
 
   function pintar(){
     var h = '<div class="ef"><h2>Estado de fuerza</h2><p class="sub">Asistencia del día. Vacaciones e incapacidades vienen del Calendario.</p>';
     h += '<div class="ef-bar"><button class="ef-btn ghost sm" data-dia="-1">‹</button><input type="date" id="ef-fecha" value="' + S.fecha + '"><button class="ef-btn ghost sm" data-dia="1">›</button><button class="ef-btn ghost sm" data-dia="hoy">Hoy</button>' +
-      '<button class="ef-btn red" data-tab="texto" style="margin-left:auto;">Generar estado de fuerza</button></div>';
+      '<button class="ef-btn red" data-generar="1" style="margin-left:auto;">Generar estado de fuerza</button></div>';
     h += '<div id="ef-msg" style="min-height:18px;font-size:13px;margin-bottom:4px;"></div>';
     h += '<div class="ef-tabs">' + [["personal", "Personal"], ["vacantes", "Vacantes"], ["texto", "Texto para WhatsApp"]].map(function(t){ return '<button data-tab="' + t[0] + '"' + (S.tab === t[0] ? ' class="on"' : "") + '>' + t[1] + '</button>'; }).join("") + '</div>';
     h += S.tab === "vacantes" ? tabVacantes() : (S.tab === "texto" ? tabTexto() : tabPersonal());
@@ -233,6 +234,7 @@
     });
   }
   function copiar(){
+    S.enviado = true;
     var t = S.texto || "";
     function ok(){ msg("Texto copiado. Pégalo en WhatsApp."); }
     function plan2(){
@@ -244,8 +246,14 @@
     else plan2();
   }
   function cambiarFecha(f){
-    S.fecha = f; S.editId = null;
-    cargar();
+    S.fecha = f; S.editId = null; S.pendienteAvance = false; S.enviado = false;
+    return cargar();
+  }
+  /* Después de generar y enviar: el día siguiente arranca en blanco (las vacantes siguen activas) */
+  function avanzarDia(tabNuevo){
+    var sig = EF.sumarDias(S.fecha, 1);
+    S.tab = tabNuevo;
+    return cambiarFecha(sig).then(function(){ msg("Nuevo día en blanco: " + EF.fechaCorta(sig) + ". Las vacantes siguen."); });
   }
 
   function eventos(){
@@ -259,7 +267,16 @@
       if((b = cerca("data-vactual"))){ actualizarVacante(b.getAttribute("data-vactual"), { tipo: "actual" }, "Pasó a vacante actual."); return; }
       if((b = cerca("data-vcubierta"))){ actualizarVacante(b.getAttribute("data-vcubierta"), { activa: false }, "Vacante marcada como cubierta."); return; }
       if(cerca("data-copiar")){ copiar(); return; }
-      if((b = cerca("data-tab"))){ S.tab = b.getAttribute("data-tab"); S.editId = null; pintar(); return; }
+      if(cerca("data-generar")){ S.tab = "texto"; S.pendienteAvance = true; S.enviado = false; S.editId = null; pintar(); return; }
+      if(cerca("data-wa")){ S.enviado = true; return; }
+      if((b = cerca("data-tab"))){
+        var nuevo = b.getAttribute("data-tab");
+        if(S.tab === "texto" && nuevo !== "texto" && S.pendienteAvance){
+          if(S.enviado){ avanzarDia(nuevo); return; }
+          S.pendienteAvance = false;
+        }
+        S.tab = nuevo; S.editId = null; pintar(); return;
+      }
       if((b = cerca("data-dia"))){
         var d = b.getAttribute("data-dia");
         cambiarFecha(d === "hoy" ? EF.hoyMX() : EF.sumarDias(S.fecha, parseInt(d, 10)));
