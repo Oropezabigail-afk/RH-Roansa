@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#1B4F72">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Estado de fuerza">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>ROANSA · Estado de fuerza</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+html,body{margin:0;padding:0;background:#F4F6F7;color:#2C3E50;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;font-size:15px;}
+.hdr{position:sticky;top:0;z-index:50;background:#1B4F72;color:#fff;display:flex;justify-content:space-between;align-items:center;padding:10px 16px;padding-top:calc(10px + env(safe-area-inset-top));box-shadow:0 2px 6px rgba(0,0,0,.2);}
+.hdr b{font-size:18px;letter-spacing:1px;display:block;line-height:1.1;} .hdr small{font-size:10px;letter-spacing:1.5px;text-transform:uppercase;opacity:.9;}
+.hdr .quien{font-size:12px;text-align:right;} .hdr button{margin-top:3px;background:transparent;border:1px solid rgba(255,255,255,.5);color:#fff;border-radius:6px;padding:3px 9px;font-size:11px;cursor:pointer;}
+#app{padding:14px;padding-bottom:40px;}
+#offline{display:none;background:#b9770e;color:#fff;text-align:center;font-size:12px;padding:6px;}
+#login{position:fixed;inset:0;z-index:9999;background:#14283a;overflow:auto;}
+.login-box{max-width:380px;margin:8vh auto 0;padding:24px;background:#1f3a52;border-radius:16px;}
+.login-logo{background:#fff;border-radius:12px;padding:12px 16px;display:flex;justify-content:center;margin-bottom:12px;}
+.login-sub{color:#cfd8e0;text-align:center;margin:0 0 16px;font-size:14px;}
+.login-box input{width:100%;padding:12px;border-radius:9px;border:1px solid #3d5a73;background:#294a66;color:#fff;font-size:15px;margin-bottom:10px;}
+.login-box button.go{width:100%;border:none;border-radius:10px;padding:13px;font-size:15px;font-weight:700;background:#C0392B;color:#fff;cursor:pointer;}
+.login-box button.inst{width:100%;margin-top:8px;border:1px solid #5d7a92;background:transparent;color:#fff;border-radius:10px;padding:11px;font-weight:600;}
+#login-error{color:#ff9d92;font-size:13px;min-height:18px;margin:8px 0;}
+#ios-tip{color:#9fb3c4;font-size:12.5px;text-align:center;display:none;}
+</style>
+</head>
+<body>
+<div id="login">
+  <div class="login-box">
+    <div class="login-logo" id="login-logo"></div>
+    <p class="login-sub">Estado de fuerza · ROANSA</p>
+    <input type="email" id="login-email" placeholder="Correo" autocomplete="username" autocapitalize="none">
+    <input type="password" id="login-password" placeholder="Contraseña" autocomplete="current-password">
+    <button class="go" id="login-btn">Entrar</button>
+    <div id="login-error"></div>
+    <div id="instalar-box" style="display:none;"><button class="inst" id="btn-instalar">Instalar app en el celular</button></div>
+    <p id="ios-tip">En iPhone: toca el botón Compartir y elige &quot;Agregar a pantalla de inicio&quot;.</p>
+  </div>
+</div>
+<div id="main" style="display:none;">
+  <header class="hdr"><div><b>ROANSA</b><small>Estado de fuerza</small></div><div class="quien"><div id="quien"></div><button id="btn-salir">Cerrar sesión</button></div></header>
+  <div id="offline">Sin conexión. Para guardar necesitas internet.</div>
+  <div id="app"></div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
+<script src="estado-fuerza-comun.js"></script>
+<script src="estado-fuerza-ui.js"></script>
+<script>
+var SUPABASE_URL = "https://pwhjjyugrazlnpovwbht.supabase.co";
+var SUPABASE_ANON_KEY = "sb_publishable_0BdErsGnzrjuobZBXyobEA_S_sKHtTZ";
+var sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+function q(id){ return document.getElementById(id); }
+var instalarEvt = null;
+
+function logo(size){
+  return '<div style="display:flex;align-items:center;gap:10px;"><svg width="'+size+'" height="'+size+'" viewBox="0 0 140 140"><polygon points="35,20 105,20 70,70" fill="#c8202f"/><polygon points="10,70 35,20 70,70" fill="#c9c9c9"/><polygon points="35,120 10,70 70,70" fill="#c8202f"/><polygon points="105,120 35,120 70,70" fill="#c9c9c9"/></svg>' +
+    '<div style="line-height:1.05;"><div style="font-weight:800;font-size:'+Math.round(size*0.5)+'px;letter-spacing:1px;"><span style="color:#c8202f;">ROA</span><span style="color:#231f20;">NSA</span></div><div style="font-size:'+Math.round(size*0.19)+'px;color:#5a5a5a;letter-spacing:1.5px;">SEGURIDAD PRIVADA</div></div></div>';
+}
+function mostrarLogin(msg){
+  q("login").style.display = "block"; q("main").style.display = "none";
+  q("login-error").textContent = msg || "";
+}
+function entrar(user){
+  sb.from("profiles").select("nombre,rol").eq("id", user.id).maybeSingle().then(function(r){
+    var p = r.data;
+    if(r.error || !p){ sb.auth.signOut(); mostrarLogin("No se encontró tu perfil. Avísale a Recursos Humanos."); return; }
+    sb.from("permisos_rol").select("ver,editar").eq("rol", p.rol).eq("modulo", "estado_fuerza").maybeSingle().then(function(pr){
+      var perm = pr.data;
+      if(pr.error || !perm || !perm.ver){
+        sb.auth.signOut(); mostrarLogin("Tu usuario no tiene acceso a Estado de fuerza."); return;
+      }
+      q("login").style.display = "none"; q("main").style.display = "block";
+      q("quien").textContent = p.nombre || user.email;
+      EstadoFuerzaUI.mount(q("app"), { sb: sb, user: { id: user.id, nombre: p.nombre || user.email }, puedeEditar: !!perm.editar });
+    });
+  });
+}
+function intentarLogin(){
+  var email = q("login-email").value.trim(), pass = q("login-password").value;
+  if(!email || !pass){ q("login-error").textContent = "Escribe tu correo y contraseña."; return; }
+  q("login-btn").disabled = true; q("login-error").textContent = "";
+  sb.auth.signInWithPassword({ email: email, password: pass }).then(function(r){
+    q("login-btn").disabled = false;
+    if(r.error || !r.data.user){ q("login-error").textContent = "Correo o contraseña incorrectos."; return; }
+    entrar(r.data.user);
+  });
+}
+function init(){
+  q("login-logo").innerHTML = logo(44);
+  q("login-btn").addEventListener("click", intentarLogin);
+  q("login-password").addEventListener("keydown", function(e){ if(e.key === "Enter") intentarLogin(); });
+  q("btn-salir").addEventListener("click", function(){ sb.auth.signOut().then(function(){ mostrarLogin(""); }); });
+  var esIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
+  var standalone = (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) || window.navigator.standalone;
+  if(esIOS && !standalone) q("ios-tip").style.display = "block";
+  window.addEventListener("beforeinstallprompt", function(e){ e.preventDefault(); instalarEvt = e; q("instalar-box").style.display = "block"; });
+  q("btn-instalar").addEventListener("click", function(){ if(instalarEvt){ instalarEvt.prompt(); instalarEvt = null; q("instalar-box").style.display = "none"; } });
+  function red(){ q("offline").style.display = navigator.onLine ? "none" : "block"; }
+  window.addEventListener("online", red); window.addEventListener("offline", red); red();
+  sb.auth.getSession().then(function(res){
+    var s = res.data && res.data.session;
+    if(s && s.user) entrar(s.user); else mostrarLogin("");
+  }).catch(function(){ mostrarLogin(""); });
+  if("serviceWorker" in navigator){ navigator.serviceWorker.register("sw.js").catch(function(){}); }
+}
+init();
+</script>
+</body>
+</html>

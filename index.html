@@ -374,6 +374,7 @@ function empleadoToRow(e){
     apellidos: e.apellidos || null,
     puesto: e.puesto || null,
     area: e.area || null,
+    tipo_personal: e.tipo_personal || "guardia",
     status: (e.status === "Baja") ? "baja" : "activo",
     fecha_ingreso: e.fecha_ingreso || null,
     fecha_nacimiento: e.fecha_nacimiento || null,
@@ -424,6 +425,7 @@ function rowToEmpleado(row){
     apellidos: row.apellidos || "",
     puesto: row.puesto || "",
     area: row.area || "",
+    tipo_personal: row.tipo_personal || "guardia",
     status: (row.status === "baja") ? "Baja" : "Activo",
     fecha_ingreso: row.fecha_ingreso || "",
     fecha_nacimiento: row.fecha_nacimiento || "",
@@ -902,8 +904,8 @@ function cargarPerfilYEntrar(user){
       return;
     }
     if(res.data.rol === "supervisor"){
-      /* Los supervisores no usan la app de RH: se van directo a su app de recorridos. */
-      window.location.replace("recorridos/");
+      /* Los supervisores no usan la app de RH: se van directo a su app de Estado de fuerza. */
+      window.location.replace("estado-fuerza/");
       return;
     }
     state.currentRol = res.data.rol;
@@ -970,24 +972,25 @@ var MODULOS_MENU = [
   { key:"calendario", label:"Calendario" },
   { key:"machotes", label:"Machotes" },
   { key:"inventario", label:"Inventario", vista:"uniformes" },
+  { key:"estado_fuerza", label:"Estado de fuerza", vista:"estadofuerza" },
   { key:"recorridos", label:"Recorridos" },
   { key:"ventas", label:"Ventas" },
   { key:"reclutamiento", label:"Reclutamiento" }
 ];
 /* A qué sección pertenece cada pantalla */
 var MODULO_DE_VISTA = { panel:"panel", empleados:"empleados", ficha:"empleados", alta:"alta", credencial:"alta", contrato:"alta", calendario:"calendario", machotes:"machotes",
-  usuarios:"usuarios", autoficha:"inventario", uniformes:"inventario", vale:"inventario", recorridos:"recorridos", ventas:"ventas", reclutamiento:"reclutamiento" };
+  usuarios:"usuarios", autoficha:"inventario", uniformes:"inventario", vale:"inventario", recorridos:"recorridos", ventas:"ventas", reclutamiento:"reclutamiento", estadofuerza:"estado_fuerza" };
 /* Respaldo por si aún no existe la tabla permisos_rol (migración 20); la fuente real es la base de datos */
 var PERMISOS_BASE = (function(){
   var t = function(l, e){ var o = {}; l.forEach(function(m){ o[m] = { ver:true, editar:!!e }; }); return o; };
-  var todos = ["panel","empleados","alta","calendario","machotes","inventario","recorridos","ventas","reclutamiento","usuarios"];
+  var todos = ["panel","empleados","alta","calendario","machotes","inventario","recorridos","ventas","reclutamiento","usuarios","estado_fuerza"];
   return {
     administrador: t(todos.concat(["avisos_ventas"]), true),
-    consulta: t(["panel","empleados","calendario","inventario","recorridos","ventas","reclutamiento","avisos_ventas"], false),
-    coordinadora: t(["panel","empleados","alta","calendario","inventario","recorridos","reclutamiento","avisos_ventas"], true),
+    consulta: t(["panel","empleados","calendario","inventario","recorridos","ventas","reclutamiento","avisos_ventas","estado_fuerza"], false),
+    coordinadora: t(["panel","empleados","alta","calendario","inventario","recorridos","reclutamiento","avisos_ventas","estado_fuerza"], true),
     auxiliar: t(["panel","empleados","alta","calendario","inventario","reclutamiento","avisos_ventas"], true),
     vendedor: t(["ventas"], true),
-    supervisor: t(["recorridos"], true)
+    supervisor: t(["estado_fuerza"], true)
   };
 })();
 function cargarPermisosDelRol(rol){
@@ -1083,6 +1086,7 @@ function renderMain(){
   if(state.view === "contrato") return renderContratoView(el, state.viewParam);
   if(state.view === "uniformes") return renderUniformesView(el);
   if(state.view === "vale") return renderValeView(el, state.viewParam);
+  if(state.view === "estadofuerza") return renderEstadoFuerzaView(el);
   if(state.view === "recorridos") return renderRecorridosAdminView(el);
   if(state.view === "ventas") return renderVentasAdminView(el);
   if(state.view === "reclutamiento") return renderReclutamientoView(el);
@@ -1127,6 +1131,21 @@ function empresasParaContrato(){
     out[k] = { nombre: (e.razon1 + " " + e.razon2).replace(/\s+/g, " ").trim(), rfc: e.rfc, escritura: e.escritura, direccion: DIRECCION_FISCAL, representante: REPRESENTANTE };
   });
   return out;
+}
+function renderEstadoFuerzaView(el){
+  el.innerHTML = '<div class="empty-msg">Cargando estado de fuerza...</div>';
+  cargarScriptUnaVez("estado-fuerza/estado-fuerza-comun.js")
+    .then(function(){ return cargarScriptUnaVez("estado-fuerza/estado-fuerza-ui.js"); })
+    .then(function(){
+      if(state.view !== "estadofuerza") return;
+      var host = document.createElement("div");
+      el.innerHTML = ""; el.appendChild(host);
+      return window.EstadoFuerzaUI.mount(host, {
+        sb: sb, user: { id: state.currentUserId, nombre: state.currentUserName },
+        puedeEditar: puedeEditar("estado_fuerza")
+      });
+    })
+    .catch(function(e){ el.innerHTML = '<div class="empty-msg">No se pudo cargar Estado de fuerza: ' + esc(e.message || e) + '<br>Revisa tu conexión e intenta de nuevo.</div>'; });
 }
 function renderVentasAdminView(el){
   el.innerHTML = '<div class="empty-msg">Cargando módulo de ventas...</div>';
@@ -1608,6 +1627,7 @@ function fichaEditFormHTML(e){
   html += '</select></div>';
   html += efField("puesto", "Puesto", "text", e.puesto);
   html += '<div class="form-field"><label>SERVICIO</label><select id="ef_area">'+opcionesServicioHTML(e.area)+'</select>'+((state.servicios || []).length ? '' : '<div style="font-size:11.5px;color:#b9770e;margin-top:3px;">Aún no hay servicios en el catálogo. Se dan de alta en Ventas al cerrar un cliente.</div>')+'</div>';
+  html += '<div class="form-field"><label>Tipo de personal (Estado de fuerza)</label><select id="ef_tipo_personal">'+tipoPersonalOpts(e.tipo_personal)+'</select></div>';
   html += '<div class="form-field"><label>Estatus</label><select id="ef_status">';
   html += '<option value="Activo" '+(e.status==="Activo"?"selected":"")+'>Activo</option>';
   html += '<option value="Baja" '+(e.status==="Baja"?"selected":"")+'>Baja</option>';
@@ -1687,6 +1707,7 @@ function wireFichaEditForm(e, el){
     e.nombre = nombreCompleto(e.nombres, e.apellidos);
     e.puesto = val("ef_puesto");
     e.area = val("ef_area");
+    e.tipo_personal = val("ef_tipo_personal") || "guardia";
     e.status = val("ef_status");
     e.fecha_baja = e.status === "Baja" ? val("ef_fecha_baja") : "";
     e.motivo_baja = e.status === "Baja" ? val("ef_motivo_baja") : "";
@@ -1822,10 +1843,14 @@ function newAltaDraft(){
     salario_mensual:"", salario_diario:"", foto_path:"", documentos:blankDocs(), sspc:{ alta:"", documentos:[] }, vales:[]
   };
 }
+function tipoPersonalOpts(sel){
+  var t = [["guardia","Guardia (en un servicio)"],["comodin","Comodín (sin servicio fijo)"],["administrativo","Administrativo (oficina)"],["campo","Campo (supervisor, ventas, etc.)"]];
+  return t.map(function(x){ return '<option value="'+x[0]+'"'+((sel||"guardia")===x[0]?" selected":"")+'>'+x[1]+'</option>'; }).join("");
+}
 function captureStep1(){
   var d = state.altaDraft;
   if(!d) return;
-  var map = ["nombres","apellidos","puesto","area","status","fecha_ingreso","fecha_nacimiento","curp","rfc","nss","nacionalidad","estado_civil","calle","no_exterior","colonia","cp","estado","pais","salario_mensual","salario_diario"];
+  var map = ["nombres","apellidos","puesto","area","tipo_personal","status","fecha_ingreso","fecha_nacimiento","curp","rfc","nss","nacionalidad","estado_civil","calle","no_exterior","colonia","cp","estado","pais","salario_mensual","salario_diario"];
   for(var i=0;i<map.length;i++){
     var elx = byId("alta_" + map[i]);
     if(elx) d[map[i]] = elx.value;
@@ -1867,6 +1892,7 @@ function altaStep1HTML(){
   html += formField("apellidos", "Apellidos", "text", d.apellidos);
   html += formField("puesto", "Puesto", "text", d.puesto);
   html += '<div class="form-field"><label>SERVICIO</label><select id="alta_area">'+opcionesServicioHTML(d.area)+'</select>'+((state.servicios || []).length ? '' : '<div style="font-size:11.5px;color:#b9770e;margin-top:3px;">Aún no hay servicios en el catálogo. Se dan de alta en Ventas al cerrar un cliente.</div>')+'</div>';
+  html += '<div class="form-field"><label>Tipo de personal (Estado de fuerza)</label><select id="alta_tipo_personal">'+tipoPersonalOpts(d.tipo_personal)+'</select></div>';
   html += formSelect("status", "Status", ["Activo","Baja"], d.status);
   html += formField("fecha_ingreso", "Fecha de ingreso", "date", d.fecha_ingreso);
   html += formField("fecha_nacimiento", "Fecha de nacimiento", "date", d.fecha_nacimiento);
