@@ -102,8 +102,8 @@
     return { empresas: lista, total: tot };
   }
 
-  /* Una línea por persona: asistió (solo nombre) o con su incidencia entre paréntesis */
-  function lineaPersona(m){
+  /* Marcas de una persona (incidencia, doblete, refuerzo, nota) */
+  function marcasDe(m){
     var st = m.estatus, r = m.reg || {};
     var marcas = [];
     if(st === "doblete"){
@@ -118,7 +118,36 @@
       marcas.push(norm(m.emp.area) ? "REFUERZO, de " + norm(m.emp.area) : "REFUERZO" + (m.emp.tipo_personal === "comodin" ? " (comodín)" : ""));
     }
     if(norm(r.nota)) marcas.push(norm(r.nota));
+    return marcas;
+  }
+  /* Una línea por persona: asistió (solo nombre) o con su incidencia entre paréntesis */
+  function lineaPersona(m){
+    var marcas = marcasDe(m);
     return "- " + norm(m.emp.nombre) + (marcas.length ? " (" + marcas.join("; ") + ")" : "");
+  }
+
+  /* Copia fija del día para el historial (lista de asistencia completa, incluye descansos) */
+  function snapshot(plantilla, registros, vacantes){
+    var est = calcular(plantilla, registros);
+    return {
+      total: est.total,
+      empresas: est.empresas.map(function(E){
+        return {
+          nombre: E.nombre, presentes: E.presentes, plantilla: E.plantilla,
+          grupos: E.listaGrupos.map(function(g){
+            return {
+              nombre: g.nombre, presentes: g.presentes, plantilla: g.plantilla,
+              miembros: g.miembros.map(function(m){
+                return { nombre: norm(m.emp.nombre), puesto: norm(m.emp.puesto), estatus: m.estatus, detalle: marcasDe(m).join("; ") };
+              })
+            };
+          })
+        };
+      }),
+      vacantes: (vacantes || []).filter(function(v){ return v.activa !== false; }).map(function(v){
+        return { tipo: v.tipo, empresa: v.empresa, texto: lineaVacante(v).replace(/^- /, "") };
+      })
+    };
   }
 
   var MOTIVO = { cambio: "cambio", servicio_nuevo: "servicio nuevo", posicion_descubierta: "posición descubierta" };
@@ -184,7 +213,7 @@
     ESTATUS: ESTATUS, ESTATUS_EDITABLES: ESTATUS_EDITABLES, TIPOS_PERSONAL: TIPOS_PERSONAL, TURNOS: TURNOS,
     hoyMX: hoyMX, sumarDias: sumarDias, fechaCorta: fechaCorta,
     estatusDe: estatusDe, bloqueado: bloqueado, ubicacion: ubicacion,
-    calcular: calcular, lineaPersona: lineaPersona, lineaVacante: lineaVacante,
+    calcular: calcular, lineaPersona: lineaPersona, snapshot: snapshot, lineaVacante: lineaVacante,
     generarTexto: generarTexto, validarRegistro: validarRegistro, filaRegistro: filaRegistro
   };
   if(typeof module !== "undefined" && module.exports) module.exports = root.EF;

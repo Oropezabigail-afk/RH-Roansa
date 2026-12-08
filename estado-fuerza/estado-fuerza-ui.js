@@ -45,13 +45,17 @@
       X.sb.rpc("estado_fuerza_plantilla", { p_fecha: f }),
       X.sb.from("estado_fuerza_registros").select("*").eq("fecha", f),
       X.sb.from("estado_fuerza_vacantes").select("*").eq("activa", true).order("created_at", { ascending: true }),
-      X.sb.from("servicios").select("nombre").eq("activo", true).eq("es_oficina", false).order("nombre")
+      X.sb.from("servicios").select("nombre").eq("activo", true).eq("es_oficina", false).order("nombre"),
+      X.sb.from("estado_fuerza_historial").select("*").eq("fecha", f).limit(1),
+      X.sb.from("estado_fuerza_historial").select("fecha,generado_nombre,updated_at").order("fecha", { ascending: false }).limit(120)
     ]).then(function(r){
       S.cargando = false;
       if(r[0].error){ throw new Error(r[0].error.message); }
       S.plantilla = r[0].data || [];
       S.registros = r[1].data || [];
       S.vacantes = r[2].data || [];
+      S.snapshot = (!r[4].error && r[4].data && r[4].data[0]) ? r[4].data[0] : null;
+      S.historial = (!r[5].error && r[5].data) ? r[5].data : [];
       var nombres = {};
       (r[3].data || []).forEach(function(s){ nombres[s.nombre] = 1; });
       S.plantilla.forEach(function(e){ if(e.area && (e.tipo_personal || "guardia") === "guardia") nombres[e.area] = 1; });
@@ -102,7 +106,42 @@
     return h;
   }
 
+  function modoLectura(){ return !!(S.snapshot && !S.reabrir); }
+  /* Lista de asistencia guardada (solo consulta) */
+  function listaGuardada(){
+    var d = S.snapshot.datos || {};
+    var quien = S.snapshot.generado_nombre ? " por " + esc(S.snapshot.generado_nombre) : "";
+    var h = '<div class="ef-card" style="border-color:#27AE60;"><b>Lista de asistencia del ' + EF.fechaCorta(S.fecha) + '</b><div class="sub" style="margin:2px 0 0;">Estado de fuerza enviado' + quien + '. Solo consulta.</div>';
+    if(X.puedeEditar) h += '<div style="margin-top:8px;"><button class="ef-btn ghost sm" data-reabrir="1">Reabrir para corregir</button></div>';
+    h += '</div>';
+    (d.empresas || []).forEach(function(E){
+      h += '<div class="ef-emp"><b>' + esc(E.nombre) + '</b><span>' + E.presentes + ' / ' + E.plantilla + '</span></div>';
+      (E.grupos || []).forEach(function(g){
+        h += '<div class="ef-card"><div class="ef-grp"><span>' + esc(g.nombre) + '</span><small>' + g.presentes + '/' + g.plantilla + '</small></div>';
+        (g.miembros || []).forEach(function(m){
+          h += '<div class="ef-row"><div><div class="n">' + esc(m.nombre) + '</div><div class="p">' + esc(m.puesto || "") + (m.detalle ? " · " + esc(m.detalle) : "") + '</div></div><div>' + pillDe(m.estatus) + '</div></div>';
+        });
+        h += '</div>';
+      });
+    });
+    if((d.vacantes || []).length){
+      h += '<div class="ef-card"><div class="ef-grp"><span>Vacantes de ese día</span></div>';
+      d.vacantes.forEach(function(v){ h += '<div class="ef-vac"><div><b>' + esc(v.empresa || "") + '</b> ' + esc(v.texto) + ' <span class="ef-pill gris">' + (v.tipo === "proxima" ? "próxima" : "actual") + '</span></div></div>'; });
+      h += '</div>';
+    }
+    if(d.total) h += '<div class="ef-emp"><b>TOTAL GENERAL</b><span>' + d.total.presentes + ' / ' + d.total.plantilla + '</span></div>';
+    return h;
+  }
+  function tabHistorial(){
+    var h = '<div class="ef-card"><div class="ef-grp"><span>Estados de fuerza enviados</span><small>' + S.historial.length + '</small></div>';
+    if(!S.historial.length) h += '<div class="ef-vacio">Aún no hay estados guardados. Se guardan al copiar o enviar el texto.</div>';
+    S.historial.forEach(function(x){
+      h += '<div class="ef-row can" data-hist="' + esc(x.fecha) + '"><div><div class="n">' + EF.fechaCorta(x.fecha) + '</div><div class="p">' + esc(x.generado_nombre || "") + '</div></div><div><span class="ef-pill gris">Ver lista</span></div></div>';
+    });
+    return h + '</div>';
+  }
   function tabPersonal(){
+    if(modoLectura()) return listaGuardada();
     var est = EF.calcular(S.plantilla, S.registros);
     var q = (S.q || "").toLowerCase();
     var h = '<div class="ef-bar"><select id="ef-fe"><option value="">ROANSA y SPG</option>';
@@ -166,7 +205,7 @@
   }
 
   function tabTexto(){
-    var t = EF.generarTexto(S.fecha, S.plantilla, S.registros, S.vacantes);
+    var t = (modoLectura() && !S.pendienteAvance) ? S.snapshot.texto : EF.generarTexto(S.fecha, S.plantilla, S.registros, S.vacantes);
     S.texto = t;
     var aviso = S.pendienteAvance ? '<p class="sub" style="margin:0 0 8px;">Cuando copies o envíes el texto y salgas de esta pantalla, el estado pasará al día siguiente en blanco. Las vacantes se quedan hasta que las marques como cubiertas. Puedes regresar al día con ‹.</p>' : "";
     return '<div class="ef-card">' + aviso + '<div class="ef-bar"><button class="ef-btn green" data-copiar="1">Copiar texto</button>' +
@@ -179,8 +218,8 @@
     h += '<div class="ef-bar"><button class="ef-btn ghost sm" data-dia="-1">‹</button><input type="date" id="ef-fecha" value="' + S.fecha + '"><button class="ef-btn ghost sm" data-dia="1">›</button><button class="ef-btn ghost sm" data-dia="hoy">Hoy</button>' +
       '<button class="ef-btn red" data-generar="1" style="margin-left:auto;">Generar estado de fuerza</button></div>';
     h += '<div id="ef-msg" style="min-height:18px;font-size:13px;margin-bottom:4px;"></div>';
-    h += '<div class="ef-tabs">' + [["personal", "Personal"], ["vacantes", "Vacantes"], ["texto", "Texto para WhatsApp"]].map(function(t){ return '<button data-tab="' + t[0] + '"' + (S.tab === t[0] ? ' class="on"' : "") + '>' + t[1] + '</button>'; }).join("") + '</div>';
-    h += S.tab === "vacantes" ? tabVacantes() : (S.tab === "texto" ? tabTexto() : tabPersonal());
+    h += '<div class="ef-tabs">' + [["personal", "Personal"], ["vacantes", "Vacantes"], ["texto", "Texto para WhatsApp"], ["historial", "Historial"]].map(function(t){ return '<button data-tab="' + t[0] + '"' + (S.tab === t[0] ? ' class="on"' : "") + '>' + t[1] + '</button>'; }).join("") + '</div>';
+    h += S.tab === "vacantes" ? tabVacantes() : (S.tab === "texto" ? tabTexto() : (S.tab === "historial" ? tabHistorial() : tabPersonal()));
     h += '</div>';
     S.host.innerHTML = h;
     ajustarDoblete();
@@ -233,8 +272,23 @@
       cargar().then(function(){ msg(ok); });
     });
   }
-  function copiar(){
+  function guardarHistorial(){
+    var datos = EF.snapshot(S.plantilla, S.registros, S.vacantes);
+    var texto = EF.generarTexto(S.fecha, S.plantilla, S.registros, S.vacantes);
+    return Promise.resolve(X.sb.from("estado_fuerza_historial").upsert(
+      { fecha: S.fecha, texto: texto, datos: datos, generado_nombre: (X.user && X.user.nombre) || null }, { onConflict: "fecha" }
+    )).then(function(r){
+      if(r && r.error){ msg("No se pudo guardar el historial: " + r.error.message, true); return false; }
+      return true;
+    }).catch(function(){ return false; });
+  }
+  function marcarEnviado(){
+    if(S.enviado) return;
     S.enviado = true;
+    if(X.puedeEditar && S.pendienteAvance) S.guardando = guardarHistorial();
+  }
+  function copiar(){
+    marcarEnviado();
     var t = S.texto || "";
     function ok(){ msg("Texto copiado. Pégalo en WhatsApp."); }
     function plan2(){
@@ -246,14 +300,16 @@
     else plan2();
   }
   function cambiarFecha(f){
-    S.fecha = f; S.editId = null; S.pendienteAvance = false; S.enviado = false;
+    S.fecha = f; S.editId = null; S.pendienteAvance = false; S.enviado = false; S.reabrir = false; S.guardando = null;
     return cargar();
   }
   /* Después de generar y enviar: el día siguiente arranca en blanco (las vacantes siguen activas) */
   function avanzarDia(tabNuevo){
     var sig = EF.sumarDias(S.fecha, 1);
-    S.tab = tabNuevo;
-    return cambiarFecha(sig).then(function(){ msg("Nuevo día en blanco: " + EF.fechaCorta(sig) + ". Las vacantes siguen."); });
+    return Promise.resolve(S.guardando).then(function(){
+      S.tab = tabNuevo;
+      return cambiarFecha(sig);
+    }).then(function(){ msg("Nuevo día en blanco: " + EF.fechaCorta(sig) + ". Las vacantes siguen."); });
   }
 
   function eventos(){
@@ -267,8 +323,10 @@
       if((b = cerca("data-vactual"))){ actualizarVacante(b.getAttribute("data-vactual"), { tipo: "actual" }, "Pasó a vacante actual."); return; }
       if((b = cerca("data-vcubierta"))){ actualizarVacante(b.getAttribute("data-vcubierta"), { activa: false }, "Vacante marcada como cubierta."); return; }
       if(cerca("data-copiar")){ copiar(); return; }
-      if(cerca("data-generar")){ S.tab = "texto"; S.pendienteAvance = true; S.enviado = false; S.editId = null; pintar(); return; }
-      if(cerca("data-wa")){ S.enviado = true; return; }
+      if(cerca("data-generar")){ S.tab = "texto"; S.pendienteAvance = true; S.enviado = false; S.guardando = null; S.editId = null; pintar(); return; }
+      if(cerca("data-wa")){ marcarEnviado(); return; }
+      if(cerca("data-reabrir")){ S.reabrir = true; pintar(); return; }
+      if((b = cerca("data-hist"))){ S.tab = "personal"; cambiarFecha(b.getAttribute("data-hist")); return; }
       if((b = cerca("data-tab"))){
         var nuevo = b.getAttribute("data-tab");
         if(S.tab === "texto" && nuevo !== "texto" && S.pendienteAvance){
