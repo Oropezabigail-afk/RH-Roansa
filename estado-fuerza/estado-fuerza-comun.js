@@ -22,7 +22,7 @@
   var TIPOS_PERSONAL = {
     guardia: "Guardia", comodin: "Comodín", administrativo: "Administrativo", campo: "Campo"
   };
-  var SECCION_TIPO = { comodin: "COMODINES", administrativo: "ADMINISTRATIVO", campo: "CAMPO" };
+  var SECCION_TIPO = { comodin: "Comodines", administrativo: "Administrativos", campo: "Campo" };
   var TURNOS = ["12 X 24", "12 X 12", "24 X 24", "12 X 36", "48 X 48", "48 X 48 X 72", "24 X 48"];
 
   function hoyMX(){
@@ -86,7 +86,7 @@
       var oa = orden[a.nombre] != null ? orden[a.nombre] : 9, ob = orden[b.nombre] != null ? orden[b.nombre] : 9;
       return oa !== ob ? oa - ob : a.nombre.localeCompare(b.nombre, "es");
     });
-    var fijas = ["COMODINES", "ADMINISTRATIVO", "CAMPO"];
+    var fijas = ["Comodines", "Administrativos", "Campo"];
     lista.forEach(function(E){
       var gs = Object.keys(E.grupos).map(function(k){ return E.grupos[k]; });
       gs.sort(function(a, b){
@@ -102,29 +102,26 @@
     return { empresas: lista, total: tot };
   }
 
-  function lineaIncidencia(m){
+  /* Una línea por persona: asistió (solo nombre) o con su incidencia entre paréntesis */
+  function lineaPersona(m){
     var st = m.estatus, r = m.reg || {};
-    var base = null;
-    if(st === "presente"){
-      if(m.prestado) base = norm(m.emp.area) ? "REFUERZO (de " + norm(m.emp.area) + ")" : "REFUERZO" + (m.emp.tipo_personal === "comodin" ? " (comodín)" : "");
-      else return null;
-    } else if(st === "doblete"){
-      base = "DOBLETE " + (r.horas || "") + "h";
+    var marcas = [];
+    if(st === "doblete"){
+      var d = "DOBLETE " + (r.horas || "") + "h";
       var quien = norm(r.cubre_nombre);
-      if(quien){
-        var donde = norm(r.cubre_servicio);
-        base += " (cubre a " + quien + (donde ? " en " + donde : "") + ")";
-      }
-      if(m.prestado && norm(m.emp.area)) base += " [de " + norm(m.emp.area) + "]";
-    } else {
-      base = ESTATUS[st] ? ESTATUS[st].texto : st.toUpperCase();
-      if(m.prestado && norm(m.emp.area)) base += " [de " + norm(m.emp.area) + "]";
+      if(quien){ var donde = norm(r.cubre_servicio); d += ", cubre a " + quien + (donde ? " en " + donde : ""); }
+      marcas.push(d);
+    } else if(st !== "presente"){
+      marcas.push(ESTATUS[st] ? ESTATUS[st].texto : st.toUpperCase());
     }
-    if(norm(r.nota)) base += " - " + norm(r.nota);
-    return "- " + norm(m.emp.nombre) + ": " + base;
+    if(m.prestado){
+      marcas.push(norm(m.emp.area) ? "REFUERZO, de " + norm(m.emp.area) : "REFUERZO" + (m.emp.tipo_personal === "comodin" ? " (comodín)" : ""));
+    }
+    if(norm(r.nota)) marcas.push(norm(r.nota));
+    return "- " + norm(m.emp.nombre) + (marcas.length ? " (" + marcas.join("; ") + ")" : "");
   }
 
-  var MOTIVO = { cambio: "cambio", servicio_nuevo: "servicio nuevo" };
+  var MOTIVO = { cambio: "cambio", servicio_nuevo: "servicio nuevo", posicion_descubierta: "posición descubierta" };
   function lineaVacante(v){
     var n = +v.cantidad || 1;
     var s = "- " + norm(v.servicio) + ": " + n + (n === 1 ? " guardia" : " guardias") + (norm(v.turno) ? " " + norm(v.turno) : "");
@@ -136,28 +133,25 @@
     return s;
   }
 
-  /* Texto listo para WhatsApp (formato compacto por servicio, sin "sin novedad") */
+  /* Texto listo para WhatsApp:
+     EMPRESA / Servicio / lista de guardias (con asistencia, y con su incidencia si la hay) / vacantes */
   function generarTexto(fecha, plantilla, registros, vacantes){
     var est = calcular(plantilla, registros);
     var out = ["*ESTADO DE FUERZA* " + fechaCorta(fecha), ""];
     est.empresas.forEach(function(E){
       out.push("*" + E.nombre + "*");
       E.listaGrupos.forEach(function(g){
-        out.push("*" + g.nombre + "* (" + g.presentes + "/" + g.plantilla + ")");
-        g.miembros.forEach(function(m){
-          var l = lineaIncidencia(m);
-          if(l) out.push(l);
-        });
+        out.push("*" + g.nombre + "*");
+        g.miembros.forEach(function(m){ out.push(lineaPersona(m)); });
+        out.push("");
       });
-      out.push("Total " + E.nombre + ": " + E.presentes + "/" + E.plantilla);
-      out.push("");
     });
     var vs = (vacantes || []).filter(function(v){ return v.activa !== false; });
     var act = vs.filter(function(v){ return v.tipo !== "proxima"; });
     var prox = vs.filter(function(v){ return v.tipo === "proxima"; });
     if(act.length){ out.push("*VACANTES ACTUALES*"); act.forEach(function(v){ out.push(lineaVacante(v)); }); out.push(""); }
     if(prox.length){ out.push("*PRÓXIMAS VACANTES*"); prox.forEach(function(v){ out.push(lineaVacante(v)); }); out.push(""); }
-    out.push("*TOTAL GENERAL: " + est.total.presentes + "/" + est.total.plantilla + "*");
+    while(out.length && out[out.length - 1] === "") out.pop();
     return out.join("\n");
   }
 
@@ -187,7 +181,7 @@
     ESTATUS: ESTATUS, ESTATUS_EDITABLES: ESTATUS_EDITABLES, TIPOS_PERSONAL: TIPOS_PERSONAL, TURNOS: TURNOS,
     hoyMX: hoyMX, sumarDias: sumarDias, fechaCorta: fechaCorta,
     estatusDe: estatusDe, bloqueado: bloqueado, ubicacion: ubicacion,
-    calcular: calcular, lineaIncidencia: lineaIncidencia, lineaVacante: lineaVacante,
+    calcular: calcular, lineaPersona: lineaPersona, lineaVacante: lineaVacante,
     generarTexto: generarTexto, validarRegistro: validarRegistro, filaRegistro: filaRegistro
   };
   if(typeof module !== "undefined" && module.exports) module.exports = root.EF;

@@ -144,7 +144,7 @@
         '<div class="ef-f"><label>Servicio</label><input id="vf-srv" list="vf-srvs" placeholder="Elige o escribe"><datalist id="vf-srvs">' + S.servicios.map(function(s){ return '<option value="' + esc(s) + '">'; }).join("") + '</datalist></div>' +
         '<div class="ef-f"><label>Turno</label><select id="vf-turno"><option value="">—</option>' + EF.TURNOS.map(function(t){ return '<option>' + t + '</option>'; }).join("") + '</select></div>' +
         '<div class="ef-f"><label>Cantidad de guardias</label><input id="vf-cant" type="number" min="1" value="1"></div>' +
-        '<div class="ef-f"><label>Motivo</label><select id="vf-mot"><option value="cambio">Cambio</option><option value="servicio_nuevo">Servicio nuevo</option></select></div>' +
+        '<div class="ef-f"><label>Motivo</label><select id="vf-mot"><option value="cambio">Cambio</option><option value="servicio_nuevo">Servicio nuevo</option><option value="posicion_descubierta">Posición descubierta</option></select></div>' +
         '<div class="ef-f"><label>Fecha estimada de inicio</label><input id="vf-fecha" type="date"></div>' +
         '<div class="ef-f"><label>Nota (opcional)</label><input id="vf-nota"></div>' +
         '</div><div style="margin-top:8px;"><button class="ef-btn green sm" data-vguardar="1">Guardar vacante</button></div></div></div>';
