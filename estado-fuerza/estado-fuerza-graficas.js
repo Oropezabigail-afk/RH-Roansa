@@ -1,0 +1,149 @@
+/* ROANSA · Estado de fuerza — gráficas con desglose (solo app de RH).
+   Se calculan sobre los estados de fuerza ENVIADOS (tabla estado_fuerza_historial).
+   Niveles: General (incidencias) > Empresa > Servicio > Empleado (con las fechas).
+   Uso: EstadoFuerzaGraficas.mount(elemento, { sb }) — requiere Chart.js y window.EF. */
+(function(root){
+  "use strict";
+  var EF = root.EF;
+  var PALETA = ["#C0392B", "#2980B9", "#27AE60", "#F39C12", "#8E44AD", "#16A085", "#34495E", "#D35400", "#7F8C8D", "#2C3E50", "#E67E22", "#1ABC9C"];
+
+  function esc(s){ return String(s == null ? "" : s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;"); }
+
+  function mount(host, ctx){
+    var sb = ctx.sb;
+    var G = { periodo: EF.periodo("mes", EF.hoyMX()), ruta: {}, eventos: [], dias: 0, chart: null, empleadoSel: "" };
+
+    function css(){
+      if(document.getElementById("efg-css")) return;
+      var st = document.createElement("style"); st.id = "efg-css";
+      st.textContent =
+".efg-bar{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:10px;} .efg-bar input[type=date]{padding:8px 9px;border:1px solid #D5D8DC;border-radius:8px;font-size:13.5px;font-family:inherit;}" +
+".efg-at{border:none;background:#eef1f2;border-radius:99px;padding:7px 13px;font-weight:700;font-size:12.5px;cursor:pointer;font-family:inherit;color:#2C3E50;} .efg-at.on{background:#2C3E50;color:#fff;}" +
+".efg-crumb{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:4px 0 10px;font-size:14px;} .efg-crumb button{border:none;background:none;color:#C0392B;font-weight:800;cursor:pointer;font-family:inherit;font-size:14px;padding:2px 0;} .efg-crumb span{color:#95a5a6;} .efg-crumb b{color:#2C3E50;}" +
+".efg-main{display:grid;grid-template-columns:minmax(240px,340px) 1fr;gap:16px;align-items:start;} @media(max-width:700px){.efg-main{grid-template-columns:1fr;}}" +
+".efg-cv{position:relative;height:300px;} .efg-leg .r{display:flex;align-items:center;gap:8px;padding:8px 6px;border-top:1px solid #f0f2f3;font-size:14px;cursor:pointer;} .efg-leg .r:hover{background:#fafbfb;} .efg-leg .r.cero{opacity:.45;cursor:default;} .efg-leg .d{width:12px;height:12px;border-radius:50%;flex:none;} .efg-leg .n{flex:1;font-weight:600;} .efg-leg .c{font-weight:800;} .efg-leg .p{color:#7f8c8d;font-size:12px;width:46px;text-align:right;}" +
+".efg-tot{text-align:center;font-size:13px;color:#5D6D7E;margin-top:6px;} .efg-tot b{font-size:22px;color:#2C3E50;display:block;}" +
+".efg-fechas{margin-top:10px;padding:10px 12px;background:#f6f7f8;border-radius:10px;font-size:13.5px;} .efg-fechas span{display:inline-block;background:#fff;border:1px solid #E5E8E8;border-radius:99px;padding:2px 10px;margin:3px 4px 0 0;font-size:12.5px;}" +
+".efg-nota{font-size:12px;color:#7f8c8d;margin-top:10px;}";
+      document.head.appendChild(st);
+    }
+    function q(sel){ return host.querySelector(sel); }
+
+    function cargar(){
+      G.ruta = {}; G.empleadoSel = "";
+      host.querySelector("#efg-body").innerHTML = '<div class="ef-vacio">Calculando...</div>';
+      return sb.from("estado_fuerza_historial").select("fecha,datos").gte("fecha", G.periodo.desde).lte("fecha", G.periodo.hasta).order("fecha", { ascending: true }).then(function(r){
+        if(r.error){ host.querySelector("#efg-body").innerHTML = '<div class="ef-card" style="color:#C0392B;">No se pudo cargar: ' + esc(r.error.message) + '. ¿Ya se corrió la migración 23?</div>'; return; }
+        G.dias = (r.data || []).length;
+        G.eventos = EF.eventosDe(r.data || []);
+        pintar();
+      });
+    }
+
+    function migas(){
+      var r = G.ruta, h = '<div class="efg-crumb">';
+      h += '<button data-nivel="0">General</button>';
+      if(r.cat) h += '<span>›</span>' + (r.empresa ? '<button data-nivel="1">' : '<b>') + esc(EF.etiquetaCategoria(r.cat)) + (r.empresa ? '</button>' : '</b>');
+      if(r.empresa) h += '<span>›</span>' + (r.servicio ? '<button data-nivel="2">' : '<b>') + esc(r.empresa) + (r.servicio ? '</button>' : '</b>');
+      if(r.servicio) h += '<span>›</span><b>' + esc(r.servicio) + '</b>';
+      return h + '</div>';
+    }
+
+    function dibujar(datos){
+      if(G.chart){ try { G.chart.destroy(); } catch(e){} G.chart = null; }
+      var cv = q("#efg-cv"); if(!cv || !root.Chart) return;
+      var colores = datos.items.map(function(it, i){ return it.color || PALETA[i % PALETA.length]; });
+      var tiene = datos.items.some(function(it){ return it.total > 0; });
+      G.chart = new root.Chart(cv.getContext("2d"), {
+        type: "doughnut",
+        data: { labels: datos.items.map(function(it){ return it.nombre; }),
+                datasets: [{ data: tiene ? datos.items.map(function(it){ return it.total; }) : [1], backgroundColor: tiene ? colores : ["#E5E8E8"], borderWidth: 2, borderColor: "#fff" }] },
+        options: {
+          responsive: true, maintainAspectRatio: false, cutout: "58%",
+          plugins: { legend: { display: false }, tooltip: { enabled: tiene } },
+          onClick: function(ev, els){ if(els && els.length && tiene){ bajar(datos.items[els[0].index]); } },
+          onHover: function(ev, els){ if(ev && ev.native && ev.native.target) ev.native.target.style.cursor = (els && els.length && tiene) ? "pointer" : "default"; }
+        }
+      });
+    }
+
+    function bajar(item){
+      if(!item || item.total <= 0) return;
+      var r = G.ruta, n = EF.agrupar(G.eventos, r).nivel;
+      if(n === 0) r.cat = item.clave;
+      else if(n === 1) r.empresa = item.clave;
+      else if(n === 2) r.servicio = item.clave;
+      else { G.empleadoSel = (G.empleadoSel === item.clave) ? "" : item.clave; }
+      pintar();
+    }
+    function subir(nivel){
+      var r = G.ruta;
+      if(nivel <= 2) r.servicio = undefined;
+      if(nivel <= 1) r.empresa = undefined;
+      if(nivel <= 0) r.cat = undefined;
+      G.empleadoSel = "";
+      pintar();
+    }
+
+    function pintar(){
+      var datos = EF.agrupar(G.eventos, G.ruta);
+      var body = q("#efg-body");
+      if(!G.dias){
+        body.innerHTML = '<div class="ef-vacio">No hay estados de fuerza enviados en este periodo. Se cuentan los días en que copiaste o enviaste el texto.</div>';
+        if(G.chart){ try { G.chart.destroy(); } catch(e){} G.chart = null; }
+        return;
+      }
+      var titulo = ["Incidencias del periodo", "Por empresa", "Por servicio", "Por empleado"][datos.nivel];
+      var h = migas();
+      h += '<div class="efg-main"><div><div class="efg-cv"><canvas id="efg-cv"></canvas></div><div class="efg-tot"><b>' + datos.total + '</b>' + (datos.nivel === 0 ? 'incidencias' : 'días-persona') + ' · ' + G.dias + ' estado(s) enviado(s)</div></div>';
+      h += '<div class="efg-leg"><div style="font-weight:800;margin-bottom:4px;">' + titulo + (datos.nivel < 3 ? ' <span style="font-weight:500;color:#7f8c8d;font-size:12px;">(toca una para ver el detalle)</span>' : '') + '</div>';
+      datos.items.forEach(function(it, i){
+        var pct = datos.total ? Math.round(it.total * 100 / datos.total) : 0;
+        var col = it.color || PALETA[i % PALETA.length];
+        h += '<div class="r' + (it.total ? "" : " cero") + '" data-i="' + i + '"><span class="d" style="background:' + col + ';"></span><span class="n">' + esc(it.nombre) + '</span><span class="c">' + it.total + '</span><span class="p">' + pct + '%</span></div>';
+      });
+      if(!datos.items.length) h += '<div class="ef-vacio">Sin datos en este nivel.</div>';
+      h += '</div></div>';
+      if(datos.nivel === 3 && G.empleadoSel){
+        var f = EF.fechasDe(G.eventos, { cat: G.ruta.cat, empresa: G.ruta.empresa, servicio: G.ruta.servicio, empleado: G.empleadoSel });
+        h += '<div class="efg-fechas"><b>' + esc(G.empleadoSel) + '</b> · ' + esc(EF.etiquetaCategoria(G.ruta.cat)) + ': ' + f.map(function(x){ return '<span>' + EF.fechaCorta(x) + '</span>'; }).join("") + '</div>';
+      }
+      h += '<div class="efg-nota">Cada incidencia cuenta 1 por persona por día enviado. Vacaciones e incapacidades vienen del Calendario al momento de enviar el estado.</div>';
+      body.innerHTML = h;
+      dibujar(datos);
+      body._datos = datos;
+    }
+
+    function pintarBase(){
+      var h = '<div class="efg-bar">';
+      [["7dias", "Últimos 7 días"], ["mes", "Este mes"], ["mesAnt", "Mes anterior"], ["anio", "Este año"]].forEach(function(a){
+        h += '<button class="efg-at" data-at="' + a[0] + '">' + a[1] + '</button>';
+      });
+      h += '<input type="date" id="efg-desde" value="' + G.periodo.desde + '"><span>a</span><input type="date" id="efg-hasta" value="' + G.periodo.hasta + '"><button class="efg-at" id="efg-ok">Aplicar</button></div><div id="efg-body"></div>';
+      host.innerHTML = h;
+    }
+
+    css();
+    pintarBase();
+    host.addEventListener("click", function(ev){
+      var t = ev.target, n = t;
+      while(n && n !== host && !(n.getAttribute && (n.hasAttribute("data-nivel") || n.hasAttribute("data-at") || n.hasAttribute("data-i") || n.id === "efg-ok"))) n = n.parentNode;
+      if(!n || n === host) return;
+      if(n.hasAttribute("data-nivel")){ subir(parseInt(n.getAttribute("data-nivel"), 10)); return; }
+      if(n.hasAttribute("data-at")){
+        G.periodo = EF.periodo(n.getAttribute("data-at"), EF.hoyMX());
+        pintarBase(); cargar(); return;
+      }
+      if(n.id === "efg-ok"){
+        var d = q("#efg-desde").value, h2 = q("#efg-hasta").value;
+        if(!d || !h2 || d > h2){ q("#efg-body").innerHTML = '<div class="ef-card" style="color:#C0392B;">Revisa las fechas: "desde" no puede ser posterior a "hasta".</div>'; return; }
+        G.periodo = { desde: d, hasta: h2 }; cargar(); return;
+      }
+      if(n.hasAttribute("data-i")){
+        var datos = q("#efg-body")._datos; if(datos) bajar(datos.items[parseInt(n.getAttribute("data-i"), 10)]);
+      }
+    });
+    return cargar();
+  }
+  root.EstadoFuerzaGraficas = { mount: mount };
+})(typeof window !== "undefined" ? window : globalThis);

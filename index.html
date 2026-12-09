@@ -1137,13 +1137,16 @@ function renderEstadoFuerzaView(el){
   el.innerHTML = '<div class="empty-msg">Cargando estado de fuerza...</div>';
   cargarScriptUnaVez("estado-fuerza/estado-fuerza-comun.js")
     .then(function(){ return cargarScriptUnaVez("estado-fuerza/estado-fuerza-ui.js"); })
+    .then(function(){ return cargarScriptUnaVez("https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.js").catch(function(){}); })
+    .then(function(){ return cargarScriptUnaVez("estado-fuerza/estado-fuerza-graficas.js"); })
     .then(function(){
       if(state.view !== "estadofuerza") return;
       var host = document.createElement("div");
       el.innerHTML = ""; el.appendChild(host);
       return window.EstadoFuerzaUI.mount(host, {
         sb: sb, user: { id: state.currentUserId, nombre: state.currentUserName },
-        puedeEditar: puedeEditar("estado_fuerza")
+        puedeEditar: puedeEditar("estado_fuerza"),
+        graficas: function(el){ return window.EstadoFuerzaGraficas.mount(el, { sb: sb }); }
       });
     })
     .catch(function(e){ el.innerHTML = '<div class="empty-msg">No se pudo cargar Estado de fuerza: ' + esc(e.message || e) + '<br>Revisa tu conexión e intenta de nuevo.</div>'; });

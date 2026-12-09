@@ -218,10 +218,12 @@
     h += '<div class="ef-bar"><button class="ef-btn ghost sm" data-dia="-1">‹</button><input type="date" id="ef-fecha" value="' + S.fecha + '"><button class="ef-btn ghost sm" data-dia="1">›</button><button class="ef-btn ghost sm" data-dia="hoy">Hoy</button>' +
       '<button class="ef-btn red" data-generar="1" style="margin-left:auto;">Generar estado de fuerza</button></div>';
     h += '<div id="ef-msg" style="min-height:18px;font-size:13px;margin-bottom:4px;"></div>';
-    h += '<div class="ef-tabs">' + [["personal", "Personal"], ["vacantes", "Vacantes"], ["texto", "Texto para WhatsApp"], ["historial", "Historial"]].map(function(t){ return '<button data-tab="' + t[0] + '"' + (S.tab === t[0] ? ' class="on"' : "") + '>' + t[1] + '</button>'; }).join("") + '</div>';
-    h += S.tab === "vacantes" ? tabVacantes() : (S.tab === "texto" ? tabTexto() : (S.tab === "historial" ? tabHistorial() : tabPersonal()));
+    h += '<div class="ef-tabs">' + [["personal", "Personal"], ["vacantes", "Vacantes"], ["texto", "Texto para WhatsApp"], ["historial", "Historial"]].concat(X.graficas ? [["graficas", "Gráficas"]] : []).map(function(t){ return '<button data-tab="' + t[0] + '"' + (S.tab === t[0] ? ' class="on"' : "") + '>' + t[1] + '</button>'; }).join("") + '</div>';
+    if(S.tab === "graficas" && X.graficas) h += '<div id="ef-graf"></div>';
+    else h += S.tab === "vacantes" ? tabVacantes() : (S.tab === "texto" ? tabTexto() : (S.tab === "historial" ? tabHistorial() : tabPersonal()));
     h += '</div>';
     S.host.innerHTML = h;
+    if(S.tab === "graficas" && X.graficas){ X.graficas(S.host.querySelector("#ef-graf")); }
     ajustarDoblete();
   }
   function ajustarDoblete(){
@@ -382,7 +384,7 @@
     } catch(e){}
   }
   function programar(){
-    if(S.editId) return;
+    if(S.editId || S.tab === "graficas") return;
     clearTimeout(recarga);
     recarga = setTimeout(function(){ if(!S.editId && S.host && S.host.isConnected !== false) cargar(); }, 600);
   }

@@ -209,12 +209,87 @@
     return fila;
   }
 
+  /* ================= GRÁFICAS (se calculan sobre el historial de días enviados) ================= */
+  var CATEGORIAS = [
+    { k: "falta",        label: "Faltas",            color: "#C0392B" },
+    { k: "retardo",      label: "Retardos",          color: "#F39C12" },
+    { k: "incapacidad",  label: "Incapacidades",     color: "#8E44AD" },
+    { k: "vacaciones",   label: "Vacaciones",        color: "#2980B9" },
+    { k: "permiso",      label: "Permisos",          color: "#16A085" },
+    { k: "capacitacion", label: "Capacitación",      color: "#27AE60" },
+    { k: "doblete12",    label: "Doblete 12 h",      color: "#34495E" },
+    { k: "doblete24",    label: "Doblete 24 h",      color: "#7F8C8D" }
+  ];
+  function categoriaDe(m){
+    var st = m.estatus;
+    if(st === "doblete"){
+      var h = /DOBLETE\s*(12|24)\s*h/i.exec(m.detalle || "");
+      return h ? "doblete" + h[1] : null;
+    }
+    return ({ falta: 1, retardo: 1, incapacidad: 1, vacaciones: 1, permiso: 1, capacitacion: 1 })[st] ? st : null;
+  }
+  /* rows: [{fecha, datos}] del historial -> una fila por incidencia */
+  function eventosDe(rows){
+    var out = [];
+    (rows || []).forEach(function(row){
+      var d = row.datos || {};
+      (d.empresas || []).forEach(function(E){
+        (E.grupos || []).forEach(function(g){
+          (g.miembros || []).forEach(function(m){
+            var c = categoriaDe(m);
+            if(c) out.push({ fecha: String(row.fecha).slice(0, 10), empresa: E.nombre, servicio: g.nombre, empleado: m.nombre, puesto: m.puesto || "", cat: c });
+          });
+        });
+      });
+    });
+    return out;
+  }
+  function filtrarRuta(eventos, ruta){
+    return eventos.filter(function(e){
+      return (!ruta.cat || e.cat === ruta.cat) && (!ruta.empresa || e.empresa === ruta.empresa) &&
+             (!ruta.servicio || e.servicio === ruta.servicio) && (!ruta.empleado || e.empleado === ruta.empleado);
+    });
+  }
+  /* ruta = {cat, empresa, servicio, empleado}: devuelve el siguiente nivel del desglose */
+  function agrupar(eventos, ruta){
+    ruta = ruta || {};
+    var nivel = !ruta.cat ? 0 : (!ruta.empresa ? 1 : (!ruta.servicio ? 2 : 3));
+    var llaveNivel = ["cat", "empresa", "servicio", "empleado"][nivel];
+    var fil = filtrarRuta(eventos, ruta);
+    var cuenta = {};
+    fil.forEach(function(e){ cuenta[e[llaveNivel]] = (cuenta[e[llaveNivel]] || 0) + 1; });
+    var items;
+    if(nivel === 0){
+      items = CATEGORIAS.map(function(c){ return { clave: c.k, nombre: c.label, color: c.color, total: cuenta[c.k] || 0 }; });
+    } else {
+      items = Object.keys(cuenta).map(function(k){ return { clave: k, nombre: k, total: cuenta[k] }; });
+      items.sort(function(a, b){ return b.total - a.total || a.nombre.localeCompare(b.nombre, "es"); });
+    }
+    return { nivel: nivel, items: items, total: fil.length };
+  }
+  function fechasDe(eventos, ruta){
+    return filtrarRuta(eventos, ruta).map(function(e){ return e.fecha; }).sort();
+  }
+  function etiquetaCategoria(k){ for(var i = 0; i < CATEGORIAS.length; i++){ if(CATEGORIAS[i].k === k) return CATEGORIAS[i].label; } return k; }
+  /* Atajos de periodo a partir de una fecha ISO */
+  function periodo(clave, hoy){
+    var p = hoy.split("-"), y = +p[0], m = +p[1];
+    function iso(yy, mm, dd){ return yy + "-" + ("0" + mm).slice(-2) + "-" + ("0" + dd).slice(-2); }
+    function finMes(yy, mm){ return new Date(Date.UTC(yy, mm, 0)).getUTCDate(); }
+    if(clave === "7dias") return { desde: sumarDias(hoy, -6), hasta: hoy };
+    if(clave === "mes") return { desde: iso(y, m, 1), hasta: hoy };
+    if(clave === "mesAnt"){ var yy = m === 1 ? y - 1 : y, mm = m === 1 ? 12 : m - 1; return { desde: iso(yy, mm, 1), hasta: iso(yy, mm, finMes(yy, mm)) }; }
+    if(clave === "anio") return { desde: iso(y, 1, 1), hasta: hoy };
+    return { desde: iso(y, m, 1), hasta: hoy };
+  }
+
   root.EF = {
     ESTATUS: ESTATUS, ESTATUS_EDITABLES: ESTATUS_EDITABLES, TIPOS_PERSONAL: TIPOS_PERSONAL, TURNOS: TURNOS,
     hoyMX: hoyMX, sumarDias: sumarDias, fechaCorta: fechaCorta,
     estatusDe: estatusDe, bloqueado: bloqueado, ubicacion: ubicacion,
     calcular: calcular, lineaPersona: lineaPersona, snapshot: snapshot, lineaVacante: lineaVacante,
-    generarTexto: generarTexto, validarRegistro: validarRegistro, filaRegistro: filaRegistro
+    generarTexto: generarTexto, validarRegistro: validarRegistro, filaRegistro: filaRegistro,
+    CATEGORIAS: CATEGORIAS, categoriaDe: categoriaDe, eventosDe: eventosDe, agrupar: agrupar, fechasDe: fechasDe, etiquetaCategoria: etiquetaCategoria, periodo: periodo
   };
   if(typeof module !== "undefined" && module.exports) module.exports = root.EF;
 })(typeof window !== "undefined" ? window : globalThis);
