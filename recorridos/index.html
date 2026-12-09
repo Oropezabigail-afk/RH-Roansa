@@ -281,15 +281,24 @@ function entrar(user){
       q("login-error").textContent = "Tu cuenta no tiene perfil en el sistema. Contacta a la administradora.";
       showScreen("login"); sb.auth.signOut(); return;
     }
-    if(res.data.rol !== "supervisor" && res.data.rol !== "administrador"){
+    var rolPerfil = res.data.rol;
+    function rechazar(){
       q("login-error").textContent = "Tu cuenta no tiene acceso a la app de recorridos.";
-      showScreen("login"); sb.auth.signOut(); return;
+      showScreen("login"); sb.auth.signOut();
     }
-    S.perfil = { id: user.id, nombre: res.data.nombre || user.email, rol: res.data.rol };
-    q("hdr-fecha").innerHTML = esc(fmtDiaLargo()) + "<br>" + esc(S.perfil.nombre);
-    showScreen("home");
-    q("screen-home").innerHTML = '<div class="card note">Cargando tu ruta...</div>';
-    cargarDatos().then(function(){ renderHome(); });
+    function continuar(){
+      S.perfil = { id: user.id, nombre: res.data.nombre || user.email, rol: res.data.rol };
+      q("hdr-fecha").innerHTML = esc(fmtDiaLargo()) + "<br>" + esc(S.perfil.nombre);
+      showScreen("home");
+      q("screen-home").innerHTML = '<div class="card note">Cargando tu ruta...</div>';
+      cargarDatos().then(function(){ renderHome(); });
+    }
+    if(rolPerfil === "administrador"){ continuar(); return; }
+    /* El acceso lo define la tabla de permisos: quien edita Recorridos puede usar la app */
+    sb.from("permisos_rol").select("editar").eq("rol", rolPerfil).eq("modulo", "recorridos").maybeSingle().then(function(pr){
+      if(pr.error){ if(rolPerfil === "supervisor") continuar(); else rechazar(); return; }
+      if(pr.data && pr.data.editar) continuar(); else rechazar();
+    });
   }).catch(function(){
     q("login-error").textContent = "No se pudo validar tu perfil. Revisa tu conexión.";
     showScreen("login");
