@@ -2,7 +2,7 @@
    - Archivos propios de la app: red primero (siempre la versión más nueva), caché si no hay señal.
    - Librerías de CDN (supabase, pizzip, docxtemplater): caché primero.
    - Supabase (datos, login, archivos): nunca se guarda en caché. */
-var CACHE = "roansa-ventas-v1";
+var CACHE = "roansa-ventas-v2";
 var SHELL = ["./", "./index.html", "./ventas-comun.js", "./ventas-ui.js", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png"];
 var CDN = ["cdn.jsdelivr.net", "cdnjs.cloudflare.com"];
 
@@ -22,7 +22,7 @@ self.addEventListener("fetch", function(e){
   var url = new URL(req.url);
   if(url.hostname.indexOf("supabase.co") !== -1) return;
   if(url.origin === self.location.origin){
-    e.respondWith(fetch(req).then(function(res){
+    e.respondWith(fetch(req, { cache: "no-cache" }).then(function(res){
       if(res && res.ok){ var copia = res.clone(); caches.open(CACHE).then(function(c){ c.put(req, copia); }); }
       return res;
     }).catch(function(){ return caches.match(req); }));
