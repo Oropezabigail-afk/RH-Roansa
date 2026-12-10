@@ -1149,7 +1149,7 @@ function renderEstadoFuerzaView(el){
         sb: sb, user: { id: state.currentUserId, nombre: state.currentUserName },
         puedeEditar: puedeEditar("estado_fuerza"),
         graficas: function(el){ return window.EstadoFuerzaGraficas.mount(el, { sb: sb }); },
-        excel: function(el){ return window.EstadoFuerzaExcel.mount(el, { sb: sb }); }
+        excel: function(el){ return window.EstadoFuerzaExcel.mount(el, { sb: sb, puedePrecios: esSuperAdmin() }); }
       });
     })
     .catch(function(e){ el.innerHTML = '<div class="empty-msg">No se pudo cargar Estado de fuerza: ' + esc(e.message || e) + '<br>Revisa tu conexión e intenta de nuevo.</div>'; });

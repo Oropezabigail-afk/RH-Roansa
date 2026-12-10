@@ -347,6 +347,36 @@
       default: return "";
     }
   }
+  /* Precios de dobletes (tabla estado_fuerza_precios: concepto, vigente_desde, monto) */
+  var PRECIOS_BASE = [{ concepto: "doblete12", vigente_desde: "2000-01-01", monto: 400 }, { concepto: "doblete24", vigente_desde: "2000-01-01", monto: 800 }];
+  function precioEn(lista, concepto, fecha){
+    var v = (lista && lista.length ? lista : PRECIOS_BASE).filter(function(p){ return p.concepto === concepto; }).sort(function(a, b){ return a.vigente_desde < b.vigente_desde ? -1 : 1; });
+    var m = null;
+    v.forEach(function(p){ if(p.vigente_desde <= fecha) m = +p.monto; });
+    return m != null ? m : (v.length ? +v[0].monto : 0);
+  }
+  /* ¿el precio es el mismo todos los días del periodo? */
+  function preciosConstantes(lista, dias){
+    var r = { doblete12: null, doblete24: null, constante: true };
+    ["doblete12", "doblete24"].forEach(function(c){
+      dias.forEach(function(d){
+        var p = precioEn(lista, c, d.fecha);
+        if(r[c] == null) r[c] = p; else if(r[c] !== p) r.constante = false;
+      });
+    });
+    return r;
+  }
+  /* Costo de dobletes de una fila (cada día con el precio vigente ese día) */
+  function costoFila(fila, dias, lista){
+    var t = 0;
+    dias.forEach(function(d){
+      var c = fila.celdas[d.fecha];
+      if(!c) return;
+      if(c.cod === 12) t += precioEn(lista, "doblete12", d.fecha);
+      else if(c.cod === 24) t += precioEn(lista, "doblete24", d.fecha);
+    });
+    return t;
+  }
   /* rows: [{fecha, datos}] -> matriz para el Excel */
   function matrizAsistencia(rows, desde, hasta){
     var dias = diasDelPeriodo(desde, hasta);
@@ -386,7 +416,7 @@
     estatusDe: estatusDe, bloqueado: bloqueado, ubicacion: ubicacion,
     calcular: calcular, lineaPersona: lineaPersona, snapshot: snapshot, lineaVacante: lineaVacante,
     generarTexto: generarTexto, validarRegistro: validarRegistro, filaRegistro: filaRegistro,
-    matrizAsistencia: matrizAsistencia, codigoCelda: codigoCelda, diasDelPeriodo: diasDelPeriodo,
+    matrizAsistencia: matrizAsistencia, precioEn: precioEn, preciosConstantes: preciosConstantes, costoFila: costoFila, PRECIOS_BASE: PRECIOS_BASE, codigoCelda: codigoCelda, diasDelPeriodo: diasDelPeriodo,
     CATEGORIAS: CATEGORIAS, categoriaDe: categoriaDe, eventosDe: eventosDe, agrupar: agrupar, desglosePlano: desglosePlano, fechasDe: fechasDe, detalleDe: detalleDe, etiquetaCategoria: etiquetaCategoria, periodo: periodo
   };
   if(typeof module !== "undefined" && module.exports) module.exports = root.EF;
