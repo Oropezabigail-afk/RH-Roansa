@@ -117,13 +117,18 @@
     if(m.prestado){
       marcas.push(norm(m.emp.area) ? "REFUERZO, de " + norm(m.emp.area) : "REFUERZO" + (m.emp.tipo_personal === "comodin" ? " (comodín)" : ""));
     }
-    if(norm(r.nota)) marcas.push(norm(r.nota));
     return marcas;
   }
   /* Una línea por persona: asistió (solo nombre) o con su incidencia entre paréntesis */
+  function textoDetalle(m){
+    var marcas = marcasDe(m), nota = norm((m.reg || {}).nota);
+    var t = marcas.join("; ");
+    if(nota) t += (t ? " - " : "") + nota;
+    return t;
+  }
   function lineaPersona(m){
-    var marcas = marcasDe(m);
-    return "- " + norm(m.emp.nombre) + (marcas.length ? " (" + marcas.join("; ") + ")" : "");
+    var t = textoDetalle(m);
+    return "- " + norm(m.emp.nombre) + (t ? " (" + t + ")" : "");
   }
 
   /* Copia fija del día para el historial (lista de asistencia completa, incluye descansos) */
@@ -138,7 +143,7 @@
             return {
               nombre: g.nombre, presentes: g.presentes, plantilla: g.plantilla,
               miembros: g.miembros.map(function(m){
-                return { nombre: norm(m.emp.nombre), puesto: norm(m.emp.puesto), estatus: m.estatus, detalle: marcasDe(m).join("; ") };
+                return { nombre: norm(m.emp.nombre), puesto: norm(m.emp.puesto), estatus: m.estatus, detalle: textoDetalle(m), nota: norm((m.reg || {}).nota) };
               })
             };
           })
@@ -228,6 +233,17 @@
     }
     return ({ falta: 1, retardo: 1, incapacidad: 1, vacaciones: 1, permiso: 1, capacitacion: 1 })[st] ? st : null;
   }
+  var MARCA_SOLA = /^(FALTA|RETARDO|PERMISO|DESCANSO|CAPACITACI[ÓO]N|INCAPACIDAD|VACACIONES|DOBLETE.*|REFUERZO.*)$/i;
+  /* Nota de una persona; los días guardados antes de existir el campo "nota" la sacan del detalle */
+  function notaDe(m){
+    if(m.nota != null) return String(m.nota);
+    var d = String(m.detalle || "");
+    if(!d) return "";
+    var i = d.indexOf(" - ");
+    if(i !== -1) return d.slice(i + 3);
+    var partes = d.split("; ").filter(function(x){ return !MARCA_SOLA.test(x.trim()); });
+    return partes.join("; ");
+  }
   /* rows: [{fecha, datos}] del historial -> una fila por incidencia */
   function eventosDe(rows){
     var out = [];
@@ -237,7 +253,7 @@
         (E.grupos || []).forEach(function(g){
           (g.miembros || []).forEach(function(m){
             var c = categoriaDe(m);
-            if(c) out.push({ fecha: String(row.fecha).slice(0, 10), empresa: E.nombre, servicio: g.nombre, empleado: m.nombre, puesto: m.puesto || "", cat: c });
+            if(c) out.push({ fecha: String(row.fecha).slice(0, 10), empresa: E.nombre, servicio: g.nombre, empleado: m.nombre, puesto: m.puesto || "", cat: c, nota: notaDe(m) });
           });
         });
       });
@@ -274,7 +290,7 @@
     fil.forEach(function(e){
       E[e.empresa] = (E[e.empresa] || 0) + 1;
       var ks = e.empresa + "|" + e.servicio; S[ks] = S[ks] || { empresa: e.empresa, nombre: e.servicio, total: 0 }; S[ks].total++;
-      var kg = e.empresa + "|" + e.servicio + "|" + e.empleado; G[kg] = G[kg] || { empresa: e.empresa, servicio: e.servicio, nombre: e.empleado, total: 0 }; G[kg].total++;
+      var kg = e.empresa + "|" + e.servicio + "|" + e.empleado; G[kg] = G[kg] || { empresa: e.empresa, servicio: e.servicio, nombre: e.empleado, total: 0, dias: [] }; G[kg].total++; G[kg].dias.push({ fecha: e.fecha, nota: e.nota || "" });
     });
     function ord(a, b){ return b.total - a.total || String(a.nombre).localeCompare(String(b.nombre), "es"); }
     return {
@@ -286,6 +302,11 @@
   }
   function fechasDe(eventos, ruta){
     return filtrarRuta(eventos, ruta).map(function(e){ return e.fecha; }).sort();
+  }
+  /* Detalle (fecha, empleado, nota) de una ruta, ordenado por fecha */
+  function detalleDe(eventos, ruta){
+    return filtrarRuta(eventos, ruta).map(function(e){ return { fecha: e.fecha, empleado: e.empleado, servicio: e.servicio, empresa: e.empresa, nota: e.nota || "" }; })
+      .sort(function(a, b){ return a.fecha < b.fecha ? -1 : (a.fecha > b.fecha ? 1 : a.empleado.localeCompare(b.empleado, "es")); });
   }
   function etiquetaCategoria(k){ for(var i = 0; i < CATEGORIAS.length; i++){ if(CATEGORIAS[i].k === k) return CATEGORIAS[i].label; } return k; }
   /* Atajos de periodo a partir de una fecha ISO */
@@ -306,7 +327,7 @@
     estatusDe: estatusDe, bloqueado: bloqueado, ubicacion: ubicacion,
     calcular: calcular, lineaPersona: lineaPersona, snapshot: snapshot, lineaVacante: lineaVacante,
     generarTexto: generarTexto, validarRegistro: validarRegistro, filaRegistro: filaRegistro,
-    CATEGORIAS: CATEGORIAS, categoriaDe: categoriaDe, eventosDe: eventosDe, agrupar: agrupar, desglosePlano: desglosePlano, fechasDe: fechasDe, etiquetaCategoria: etiquetaCategoria, periodo: periodo
+    CATEGORIAS: CATEGORIAS, categoriaDe: categoriaDe, eventosDe: eventosDe, agrupar: agrupar, desglosePlano: desglosePlano, fechasDe: fechasDe, detalleDe: detalleDe, etiquetaCategoria: etiquetaCategoria, periodo: periodo
   };
   if(typeof module !== "undefined" && module.exports) module.exports = root.EF;
 })(typeof window !== "undefined" ? window : globalThis);

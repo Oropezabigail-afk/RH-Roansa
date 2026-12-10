@@ -40,7 +40,7 @@
 ".efg-main{display:grid;grid-template-columns:minmax(240px,340px) 1fr;gap:16px;align-items:start;} @media(max-width:700px){.efg-main{grid-template-columns:1fr;}}" +
 ".efg-cv{position:relative;height:300px;} .efg-leg .r{display:flex;align-items:center;gap:8px;padding:8px 6px;border-top:1px solid #f0f2f3;font-size:14px;cursor:pointer;} .efg-leg .r:hover{background:#fafbfb;} .efg-leg .r.cero{opacity:.45;cursor:default;} .efg-leg .d{width:12px;height:12px;border-radius:50%;flex:none;} .efg-leg .n{flex:1;font-weight:600;} .efg-leg .c{font-weight:800;} .efg-leg .p{color:#7f8c8d;font-size:12px;width:46px;text-align:right;}" +
 ".efg-tot{text-align:center;font-size:13px;color:#5D6D7E;margin-top:6px;} .efg-tot b{font-size:22px;color:#2C3E50;display:block;}" +
-".efg-fechas{margin-top:10px;padding:10px 12px;background:#f6f7f8;border-radius:10px;font-size:13.5px;} .efg-fechas span{display:inline-block;background:#fff;border:1px solid #E5E8E8;border-radius:99px;padding:2px 10px;margin:3px 4px 0 0;font-size:12.5px;}" +
+".efg-fechas{margin-top:10px;padding:10px 12px;background:#f6f7f8;border-radius:10px;font-size:13.5px;} .efg-det{display:flex;gap:10px;align-items:baseline;padding:5px 0;border-top:1px solid #e5e8e8;font-size:13.5px;} .efg-det .f{font-weight:700;white-space:nowrap;} .efg-det .e{font-weight:600;min-width:140px;} .efg-det .nt{color:#2C3E50;} .efg-det i{color:#aab2b7;}" +
 ".efg-nota{font-size:12px;color:#7f8c8d;margin-top:10px;}" +
 ".efg-modo{margin-left:auto;} .efg-at.full{background:#C0392B;color:#fff;}" +
 ".efg-card{background:#fff;border:1px solid #E5E8E8;border-radius:12px;padding:12px 14px;margin-bottom:14px;box-shadow:0 1px 4px rgba(0,0,0,.05);} .efg-card h3{margin:0 0 8px;font-size:16px;display:flex;align-items:center;gap:8px;} .efg-card h3 .d{width:12px;height:12px;border-radius:50%;} .efg-card h3 small{color:#7f8c8d;font-weight:600;font-size:12.5px;} .efg-card h3 button{margin-left:auto;border:none;background:#eef1f2;border-radius:99px;padding:5px 11px;font-size:12px;font-weight:700;cursor:pointer;font-family:inherit;color:#2C3E50;}" +
@@ -137,11 +137,14 @@
       var idx = function(n){ return Math.max(0, nombresE.indexOf(n)); };
       pendientes.forEach(function(p){
         var cE = q("#efg-e-" + p.c.k), cS = q("#efg-s-" + p.c.k), cG = q("#efg-g-" + p.c.k);
-        function barras(cv, items, etiqueta){
+        function barras(cv, items, etiqueta, conDias){
           return new root.Chart(cv.getContext("2d"), {
             type: "bar",
             data: { labels: items.map(function(i){ return envolver(etiqueta(i), 22); }), datasets: [{ data: items.map(function(i){ return i.total; }), backgroundColor: items.map(function(i){ return colorEmpresa(i.empresa, idx(i.empresa)); }), borderRadius: 4 }] },
-            options: { indexAxis: "y", responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false }, tooltip: { callbacks: { title: function(it){ return etiqueta(items[it[0].dataIndex]); } } } }, scales: { x: { beginAtZero: true, ticks: { precision: 0 } }, y: { ticks: { autoSkip: false, font: { size: 11 } } } } }
+            options: { indexAxis: "y", responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false }, tooltip: { callbacks: { title: function(it){ return etiqueta(items[it[0].dataIndex]); }, afterBody: function(it){
+            var x = items[it[0].dataIndex]; if(!conDias || !x.dias) return [];
+            return x.dias.slice().sort(function(a, b){ return a.fecha < b.fecha ? -1 : 1; }).map(function(d){ return EF.fechaCorta(d.fecha) + (d.nota ? ": " + d.nota : ""); });
+          } } } }, scales: { x: { beginAtZero: true, ticks: { precision: 0 } }, y: { ticks: { autoSkip: false, font: { size: 11 } } } } }
           });
         }
         G.charts.push(new root.Chart(cE.getContext("2d"), {
@@ -150,7 +153,7 @@
           options: { responsive: true, maintainAspectRatio: false, cutout: "55%", plugins: { legend: { position: "bottom" } } }
         }));
         G.charts.push(barras(cS, p.d.servicios, function(s){ return s.nombre; }));
-        G.charts.push(barras(cG, p.gua, function(g){ return g.nombre; }));
+        G.charts.push(barras(cG, p.gua, function(g){ return g.nombre; }, true));
       });
     }
 
@@ -175,9 +178,11 @@
       });
       if(!datos.items.length) h += '<div class="ef-vacio">Sin datos en este nivel.</div>';
       h += '</div></div>';
-      if(datos.nivel === 3 && G.empleadoSel){
-        var f = EF.fechasDe(G.eventos, { cat: G.ruta.cat, empresa: G.ruta.empresa, servicio: G.ruta.servicio, empleado: G.empleadoSel });
-        h += '<div class="efg-fechas"><b>' + esc(G.empleadoSel) + '</b> · ' + esc(EF.etiquetaCategoria(G.ruta.cat)) + ': ' + f.map(function(x){ return '<span>' + EF.fechaCorta(x) + '</span>'; }).join("") + '</div>';
+      if(datos.nivel === 3){
+        var det = EF.detalleDe(G.eventos, { cat: G.ruta.cat, empresa: G.ruta.empresa, servicio: G.ruta.servicio, empleado: G.empleadoSel || undefined });
+        h += '<div class="efg-fechas"><b>' + (G.empleadoSel ? esc(G.empleadoSel) + ' · ' : 'Detalle · ') + esc(EF.etiquetaCategoria(G.ruta.cat)) + '</b>';
+        h += det.map(function(x){ return '<div class="efg-det"><span class="f">' + EF.fechaCorta(x.fecha) + '</span>' + (G.empleadoSel ? '' : '<span class="e">' + esc(x.empleado) + '</span>') + '<span class="nt">' + (x.nota ? esc(x.nota) : '<i>sin nota</i>') + '</span></div>'; }).join("");
+        h += '</div>';
       }
       h += '<div class="efg-nota">Cada incidencia cuenta 1 por persona por día enviado. Vacaciones e incapacidades vienen del Calendario al momento de enviar el estado.</div>';
       body.innerHTML = h;
