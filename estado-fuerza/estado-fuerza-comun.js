@@ -267,6 +267,23 @@
     }
     return { nivel: nivel, items: items, total: fil.length };
   }
+  /* Desglose plano de una categoría: por empresa, por servicio y por guardia (todo a la vez) */
+  function desglosePlano(eventos, cat){
+    var fil = eventos.filter(function(e){ return e.cat === cat; });
+    var E = {}, S = {}, G = {};
+    fil.forEach(function(e){
+      E[e.empresa] = (E[e.empresa] || 0) + 1;
+      var ks = e.empresa + "|" + e.servicio; S[ks] = S[ks] || { empresa: e.empresa, nombre: e.servicio, total: 0 }; S[ks].total++;
+      var kg = e.empresa + "|" + e.servicio + "|" + e.empleado; G[kg] = G[kg] || { empresa: e.empresa, servicio: e.servicio, nombre: e.empleado, total: 0 }; G[kg].total++;
+    });
+    function ord(a, b){ return b.total - a.total || String(a.nombre).localeCompare(String(b.nombre), "es"); }
+    return {
+      total: fil.length,
+      empresas: Object.keys(E).map(function(k){ return { nombre: k, total: E[k] }; }).sort(ord),
+      servicios: Object.keys(S).map(function(k){ return S[k]; }).sort(ord),
+      guardias: Object.keys(G).map(function(k){ return G[k]; }).sort(ord)
+    };
+  }
   function fechasDe(eventos, ruta){
     return filtrarRuta(eventos, ruta).map(function(e){ return e.fecha; }).sort();
   }
@@ -289,7 +306,7 @@
     estatusDe: estatusDe, bloqueado: bloqueado, ubicacion: ubicacion,
     calcular: calcular, lineaPersona: lineaPersona, snapshot: snapshot, lineaVacante: lineaVacante,
     generarTexto: generarTexto, validarRegistro: validarRegistro, filaRegistro: filaRegistro,
-    CATEGORIAS: CATEGORIAS, categoriaDe: categoriaDe, eventosDe: eventosDe, agrupar: agrupar, fechasDe: fechasDe, etiquetaCategoria: etiquetaCategoria, periodo: periodo
+    CATEGORIAS: CATEGORIAS, categoriaDe: categoriaDe, eventosDe: eventosDe, agrupar: agrupar, desglosePlano: desglosePlano, fechasDe: fechasDe, etiquetaCategoria: etiquetaCategoria, periodo: periodo
   };
   if(typeof module !== "undefined" && module.exports) module.exports = root.EF;
 })(typeof window !== "undefined" ? window : globalThis);

@@ -11,7 +11,10 @@
 
   function mount(host, ctx){
     var sb = ctx.sb;
-    var G = { periodo: EF.periodo("mes", EF.hoyMX()), ruta: {}, eventos: [], dias: 0, chart: null, empleadoSel: "" };
+    var G = { periodo: EF.periodo("mes", EF.hoyMX()), ruta: {}, eventos: [], dias: 0, chart: null, empleadoSel: "", completo: false, charts: [] };
+    var COLOR_EMPRESA = { ROANSA: "#C0392B", SPG: "#2C3E50" };
+    function colorEmpresa(n, i){ return COLOR_EMPRESA[n] || PALETA[(i + 4) % PALETA.length]; }
+    var LIMITE_GUARDIAS = 15;
 
     function css(){
       if(document.getElementById("efg-css")) return;
@@ -24,7 +27,11 @@
 ".efg-cv{position:relative;height:300px;} .efg-leg .r{display:flex;align-items:center;gap:8px;padding:8px 6px;border-top:1px solid #f0f2f3;font-size:14px;cursor:pointer;} .efg-leg .r:hover{background:#fafbfb;} .efg-leg .r.cero{opacity:.45;cursor:default;} .efg-leg .d{width:12px;height:12px;border-radius:50%;flex:none;} .efg-leg .n{flex:1;font-weight:600;} .efg-leg .c{font-weight:800;} .efg-leg .p{color:#7f8c8d;font-size:12px;width:46px;text-align:right;}" +
 ".efg-tot{text-align:center;font-size:13px;color:#5D6D7E;margin-top:6px;} .efg-tot b{font-size:22px;color:#2C3E50;display:block;}" +
 ".efg-fechas{margin-top:10px;padding:10px 12px;background:#f6f7f8;border-radius:10px;font-size:13.5px;} .efg-fechas span{display:inline-block;background:#fff;border:1px solid #E5E8E8;border-radius:99px;padding:2px 10px;margin:3px 4px 0 0;font-size:12.5px;}" +
-".efg-nota{font-size:12px;color:#7f8c8d;margin-top:10px;}";
+".efg-nota{font-size:12px;color:#7f8c8d;margin-top:10px;}" +
+".efg-modo{margin-left:auto;} .efg-at.full{background:#C0392B;color:#fff;}" +
+".efg-card{background:#fff;border:1px solid #E5E8E8;border-radius:12px;padding:12px 14px;margin-bottom:14px;box-shadow:0 1px 4px rgba(0,0,0,.05);} .efg-card h3{margin:0 0 8px;font-size:16px;display:flex;align-items:center;gap:8px;} .efg-card h3 .d{width:12px;height:12px;border-radius:50%;} .efg-card h3 small{color:#7f8c8d;font-weight:600;font-size:12.5px;} .efg-card h3 button{margin-left:auto;border:none;background:#eef1f2;border-radius:99px;padding:5px 11px;font-size:12px;font-weight:700;cursor:pointer;font-family:inherit;color:#2C3E50;}" +
+".efg-tres{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px;} .efg-tres h4{margin:0 0 4px;font-size:12px;text-transform:uppercase;letter-spacing:.4px;color:#5D6D7E;} .efg-tres .cv{position:relative;}" +
+".efg-ley{display:flex;gap:12px;flex-wrap:wrap;font-size:12.5px;margin:0 0 10px;} .efg-ley span i{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:5px;vertical-align:-1px;}";
       document.head.appendChild(st);
     }
     function q(sel){ return host.querySelector(sel); }
@@ -85,7 +92,55 @@
       pintar();
     }
 
+    function destruirTodas(){
+      if(G.chart){ try { G.chart.destroy(); } catch(e){} G.chart = null; }
+      G.charts.forEach(function(c){ try { c.destroy(); } catch(e){} }); G.charts = [];
+    }
+    /* Despliegue completo: todas las incidencias, cada una por empresa, servicio y guardia */
+    function pintarCompleto(){
+      var body = q("#efg-body");
+      destruirTodas();
+      var empresas = {}; G.eventos.forEach(function(e){ empresas[e.empresa] = 1; });
+      var nombresE = Object.keys(empresas).sort();
+      var h = '<div class="efg-ley">' + nombresE.map(function(n, i){ return '<span><i style="background:' + colorEmpresa(n, i) + ';"></i>' + esc(n) + '</span>'; }).join("") + '<span style="color:#7f8c8d;">El color de las barras indica la empresa.</span></div>';
+      var pendientes = [];
+      EF.CATEGORIAS.forEach(function(c){
+        var d = EF.desglosePlano(G.eventos, c.k);
+        h += '<div class="efg-card"><h3><span class="d" style="background:' + c.color + ';"></span>' + esc(c.label) + ' <small>' + d.total + ' en el periodo</small>' +
+          (d.total ? '<button data-cat="' + c.k + '">Ver por niveles</button>' : '') + '</h3>';
+        if(!d.total){ h += '<div style="color:#95a5a6;font-size:13px;">Sin incidencias en este periodo.</div></div>'; return; }
+        var gua = d.guardias.slice(0, LIMITE_GUARDIAS);
+        h += '<div class="efg-tres">' +
+          '<div><h4>Por empresa</h4><div class="cv" style="height:220px;"><canvas id="efg-e-' + c.k + '"></canvas></div></div>' +
+          '<div><h4>Por servicio (' + d.servicios.length + ')</h4><div class="cv" style="height:' + Math.max(120, d.servicios.length * 26 + 30) + 'px;"><canvas id="efg-s-' + c.k + '"></canvas></div></div>' +
+          '<div><h4>Por guardia' + (d.guardias.length > LIMITE_GUARDIAS ? ' (' + LIMITE_GUARDIAS + ' con más de ' + d.guardias.length + ')' : ' (' + d.guardias.length + ')') + '</h4><div class="cv" style="height:' + Math.max(120, gua.length * 26 + 30) + 'px;"><canvas id="efg-g-' + c.k + '"></canvas></div></div></div></div>';
+        pendientes.push({ c: c, d: d, gua: gua });
+      });
+      body.innerHTML = h;
+      if(!root.Chart) return;
+      var idx = function(n){ return Math.max(0, nombresE.indexOf(n)); };
+      pendientes.forEach(function(p){
+        var cE = q("#efg-e-" + p.c.k), cS = q("#efg-s-" + p.c.k), cG = q("#efg-g-" + p.c.k);
+        function barras(cv, items, etiqueta){
+          return new root.Chart(cv.getContext("2d"), {
+            type: "bar",
+            data: { labels: items.map(etiqueta), datasets: [{ data: items.map(function(i){ return i.total; }), backgroundColor: items.map(function(i){ return colorEmpresa(i.empresa, idx(i.empresa)); }), borderRadius: 4 }] },
+            options: { indexAxis: "y", responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { x: { beginAtZero: true, ticks: { precision: 0 } } } }
+          });
+        }
+        G.charts.push(new root.Chart(cE.getContext("2d"), {
+          type: "doughnut",
+          data: { labels: p.d.empresas.map(function(e){ return e.nombre; }), datasets: [{ data: p.d.empresas.map(function(e){ return e.total; }), backgroundColor: p.d.empresas.map(function(e){ return colorEmpresa(e.nombre, idx(e.nombre)); }), borderWidth: 2, borderColor: "#fff" }] },
+          options: { responsive: true, maintainAspectRatio: false, cutout: "55%", plugins: { legend: { position: "bottom" } } }
+        }));
+        G.charts.push(barras(cS, p.d.servicios, function(s){ return s.nombre; }));
+        G.charts.push(barras(cG, p.gua, function(g){ return g.nombre + " · " + g.servicio; }));
+      });
+    }
+
     function pintar(){
+      if(G.completo && G.dias){ pintarCompleto(); return; }
+      G.charts.forEach(function(c){ try { c.destroy(); } catch(e){} }); G.charts = [];
       var datos = EF.agrupar(G.eventos, G.ruta);
       var body = q("#efg-body");
       if(!G.dias){
@@ -119,7 +174,8 @@
       [["7dias", "Últimos 7 días"], ["mes", "Este mes"], ["mesAnt", "Mes anterior"], ["anio", "Este año"]].forEach(function(a){
         h += '<button class="efg-at" data-at="' + a[0] + '">' + a[1] + '</button>';
       });
-      h += '<input type="date" id="efg-desde" value="' + G.periodo.desde + '"><span>a</span><input type="date" id="efg-hasta" value="' + G.periodo.hasta + '"><button class="efg-at" id="efg-ok">Aplicar</button></div><div id="efg-body"></div>';
+      h += '<input type="date" id="efg-desde" value="' + G.periodo.desde + '"><span>a</span><input type="date" id="efg-hasta" value="' + G.periodo.hasta + '"><button class="efg-at" id="efg-ok">Aplicar</button>' +
+        '<button class="efg-at efg-modo' + (G.completo ? " full" : "") + '" id="efg-modo">' + (G.completo ? "Volver a vista por niveles" : "Despliegue completo") + '</button></div><div id="efg-body"></div>';
       host.innerHTML = h;
     }
 
@@ -127,8 +183,10 @@
     pintarBase();
     host.addEventListener("click", function(ev){
       var t = ev.target, n = t;
-      while(n && n !== host && !(n.getAttribute && (n.hasAttribute("data-nivel") || n.hasAttribute("data-at") || n.hasAttribute("data-i") || n.id === "efg-ok"))) n = n.parentNode;
+      while(n && n !== host && !(n.getAttribute && (n.hasAttribute("data-nivel") || n.hasAttribute("data-at") || n.hasAttribute("data-i") || n.hasAttribute("data-cat") || n.id === "efg-ok" || n.id === "efg-modo"))) n = n.parentNode;
       if(!n || n === host) return;
+      if(n.id === "efg-modo"){ G.completo = !G.completo; G.ruta = {}; G.empleadoSel = ""; var b = q("#efg-modo"); b.textContent = G.completo ? "Volver a vista por niveles" : "Despliegue completo"; b.classList.toggle("full", G.completo); pintar(); return; }
+      if(n.hasAttribute("data-cat")){ G.completo = false; G.ruta = { cat: n.getAttribute("data-cat") }; G.empleadoSel = ""; var b2 = q("#efg-modo"); b2.textContent = "Despliegue completo"; b2.classList.remove("full"); pintar(); return; }
       if(n.hasAttribute("data-nivel")){ subir(parseInt(n.getAttribute("data-nivel"), 10)); return; }
       if(n.hasAttribute("data-at")){
         G.periodo = EF.periodo(n.getAttribute("data-at"), EF.hoyMX());
