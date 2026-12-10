@@ -15,6 +15,20 @@
     var COLOR_EMPRESA = { ROANSA: "#C0392B", SPG: "#2C3E50" };
     function colorEmpresa(n, i){ return COLOR_EMPRESA[n] || PALETA[(i + 4) % PALETA.length]; }
     var LIMITE_GUARDIAS = 15;
+    /* Parte un nombre largo en renglones para que no se corte en la gráfica */
+    function envolver(txt, max){
+      var pal = String(txt || "").split(/\s+/), lineas = [], act = "";
+      pal.forEach(function(w){
+        if(act && (act + " " + w).length > max){ lineas.push(act); act = w; }
+        else act = act ? act + " " + w : w;
+      });
+      if(act) lineas.push(act);
+      return lineas.length ? lineas : [""];
+    }
+    function altoBarras(items){
+      var filas = 0; items.forEach(function(i){ filas += Math.max(1, i.lineas); });
+      return Math.max(130, filas * 17 + items.length * 16 + 40);
+    }
 
     function css(){
       if(document.getElementById("efg-css")) return;
@@ -110,10 +124,12 @@
           (d.total ? '<button data-cat="' + c.k + '">Ver por niveles</button>' : '') + '</h3>';
         if(!d.total){ h += '<div style="color:#95a5a6;font-size:13px;">Sin incidencias en este periodo.</div></div>'; return; }
         var gua = d.guardias.slice(0, LIMITE_GUARDIAS);
+        var hS = altoBarras(d.servicios.map(function(x){ return { lineas: envolver(x.nombre, 22).length }; }));
+        var hG = altoBarras(gua.map(function(x){ return { lineas: envolver(x.nombre, 22).length }; }));
         h += '<div class="efg-tres">' +
           '<div><h4>Por empresa</h4><div class="cv" style="height:220px;"><canvas id="efg-e-' + c.k + '"></canvas></div></div>' +
-          '<div><h4>Por servicio (' + d.servicios.length + ')</h4><div class="cv" style="height:' + Math.max(120, d.servicios.length * 26 + 30) + 'px;"><canvas id="efg-s-' + c.k + '"></canvas></div></div>' +
-          '<div><h4>Por guardia' + (d.guardias.length > LIMITE_GUARDIAS ? ' (' + LIMITE_GUARDIAS + ' con más de ' + d.guardias.length + ')' : ' (' + d.guardias.length + ')') + '</h4><div class="cv" style="height:' + Math.max(120, gua.length * 26 + 30) + 'px;"><canvas id="efg-g-' + c.k + '"></canvas></div></div></div></div>';
+          '<div><h4>Por servicio (' + d.servicios.length + ')</h4><div class="cv" style="height:' + hS + 'px;"><canvas id="efg-s-' + c.k + '"></canvas></div></div>' +
+          '<div><h4>Por guardia' + (d.guardias.length > LIMITE_GUARDIAS ? ' (' + LIMITE_GUARDIAS + ' con más de ' + d.guardias.length + ')' : ' (' + d.guardias.length + ')') + '</h4><div class="cv" style="height:' + hG + 'px;"><canvas id="efg-g-' + c.k + '"></canvas></div></div></div></div>';
         pendientes.push({ c: c, d: d, gua: gua });
       });
       body.innerHTML = h;
@@ -124,8 +140,8 @@
         function barras(cv, items, etiqueta){
           return new root.Chart(cv.getContext("2d"), {
             type: "bar",
-            data: { labels: items.map(etiqueta), datasets: [{ data: items.map(function(i){ return i.total; }), backgroundColor: items.map(function(i){ return colorEmpresa(i.empresa, idx(i.empresa)); }), borderRadius: 4 }] },
-            options: { indexAxis: "y", responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { x: { beginAtZero: true, ticks: { precision: 0 } } } }
+            data: { labels: items.map(function(i){ return envolver(etiqueta(i), 22); }), datasets: [{ data: items.map(function(i){ return i.total; }), backgroundColor: items.map(function(i){ return colorEmpresa(i.empresa, idx(i.empresa)); }), borderRadius: 4 }] },
+            options: { indexAxis: "y", responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false }, tooltip: { callbacks: { title: function(it){ return etiqueta(items[it[0].dataIndex]); } } } }, scales: { x: { beginAtZero: true, ticks: { precision: 0 } }, y: { ticks: { autoSkip: false, font: { size: 11 } } } } }
           });
         }
         G.charts.push(new root.Chart(cE.getContext("2d"), {
@@ -134,7 +150,7 @@
           options: { responsive: true, maintainAspectRatio: false, cutout: "55%", plugins: { legend: { position: "bottom" } } }
         }));
         G.charts.push(barras(cS, p.d.servicios, function(s){ return s.nombre; }));
-        G.charts.push(barras(cG, p.gua, function(g){ return g.nombre + " · " + g.servicio; }));
+        G.charts.push(barras(cG, p.gua, function(g){ return g.nombre; }));
       });
     }
 
