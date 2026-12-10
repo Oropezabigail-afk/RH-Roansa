@@ -321,12 +321,72 @@
     return { desde: iso(y, m, 1), hasta: hoy };
   }
 
+  /* ================= REPORTE EN EXCEL (matriz colaborador x día) ================= */
+  var NOMBRES_DIA = ["dom.", "lun.", "mar.", "mié.", "jue.", "vie.", "sáb."];
+  function diasDelPeriodo(desde, hasta){
+    var out = [], f = desde, n = 0;
+    while(f <= hasta && n < 400){
+      var p = f.split("-"), dow = new Date(Date.UTC(+p[0], +p[1] - 1, +p[2])).getUTCDay();
+      out.push({ fecha: f, dia: +p[2], mes: +p[1], dow: dow, nombreDia: NOMBRES_DIA[dow] });
+      f = sumarDias(f, 1); n++;
+    }
+    return out;
+  }
+  var HORA_RE = /\b\d{1,2}:\d{2}(\s*[ap]\.?\s?m\.?)?/i;
+  /* Texto de la celda para una persona ese día: F, I, V, P, C, R (+hora), 12/24 (doblete), D (descanso) */
+  function codigoCelda(m){
+    switch(m.estatus){
+      case "falta": return "F";
+      case "incapacidad": return "I";
+      case "vacaciones": return "V";
+      case "permiso": return "P";
+      case "capacitacion": return "C";
+      case "descanso": return "D";
+      case "retardo": { var h = HORA_RE.exec(notaDe(m) || ""); return h ? "R " + h[0].replace(/\s+/g, " ").trim() : "R"; }
+      case "doblete": { var c = categoriaDe(m); return c === "doblete12" ? 12 : (c === "doblete24" ? 24 : "D"); }
+      default: return "";
+    }
+  }
+  /* rows: [{fecha, datos}] -> matriz para el Excel */
+  function matrizAsistencia(rows, desde, hasta){
+    var dias = diasDelPeriodo(desde, hasta);
+    var enviados = {}, gente = {};
+    (rows || []).forEach(function(row){
+      var f = String(row.fecha).slice(0, 10); enviados[f] = true;
+      var d = row.datos || {};
+      (d.empresas || []).forEach(function(E){
+        (E.grupos || []).forEach(function(g){
+          (g.miembros || []).forEach(function(m){
+            var k = E.nombre + "|" + m.nombre;
+            var P = gente[k] || (gente[k] = { empresa: E.nombre, servicio: g.nombre, nombre: m.nombre, puesto: m.puesto || "", celdas: {}, ult: "" });
+            if(f >= P.ult){ P.ult = f; P.servicio = g.nombre; P.puesto = m.puesto || P.puesto; }
+            var cod = codigoCelda(m);
+            P.celdas[f] = { cod: cod, estatus: m.estatus, nota: m.detalle || "" };
+          });
+        });
+      });
+    });
+    var orden = { ROANSA: 0, SPG: 1 }, fijas = ["COMODINES", "ADMINISTRATIVOS", "CAMPO"];
+    var filas = Object.keys(gente).map(function(k){ return gente[k]; });
+    filas.sort(function(a, b){
+      var oa = orden[a.empresa] != null ? orden[a.empresa] : 9, ob = orden[b.empresa] != null ? orden[b.empresa] : 9;
+      if(oa !== ob) return oa - ob;
+      if(a.empresa !== b.empresa) return a.empresa.localeCompare(b.empresa, "es");
+      var ia = fijas.indexOf(a.servicio), ib = fijas.indexOf(b.servicio);
+      if(ia !== ib){ if(ia === -1) return -1; if(ib === -1) return 1; return ia - ib; }
+      if(a.servicio !== b.servicio) return a.servicio.localeCompare(b.servicio, "es");
+      return a.nombre.localeCompare(b.nombre, "es");
+    });
+    return { dias: dias.map(function(d){ d.enviado = !!enviados[d.fecha]; return d; }), filas: filas, enviados: Object.keys(enviados).length };
+  }
+
   root.EF = {
     ESTATUS: ESTATUS, ESTATUS_EDITABLES: ESTATUS_EDITABLES, TIPOS_PERSONAL: TIPOS_PERSONAL, TURNOS: TURNOS,
     hoyMX: hoyMX, sumarDias: sumarDias, fechaCorta: fechaCorta,
     estatusDe: estatusDe, bloqueado: bloqueado, ubicacion: ubicacion,
     calcular: calcular, lineaPersona: lineaPersona, snapshot: snapshot, lineaVacante: lineaVacante,
     generarTexto: generarTexto, validarRegistro: validarRegistro, filaRegistro: filaRegistro,
+    matrizAsistencia: matrizAsistencia, codigoCelda: codigoCelda, diasDelPeriodo: diasDelPeriodo,
     CATEGORIAS: CATEGORIAS, categoriaDe: categoriaDe, eventosDe: eventosDe, agrupar: agrupar, desglosePlano: desglosePlano, fechasDe: fechasDe, detalleDe: detalleDe, etiquetaCategoria: etiquetaCategoria, periodo: periodo
   };
   if(typeof module !== "undefined" && module.exports) module.exports = root.EF;
