@@ -157,7 +157,7 @@ var sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
 var S = {
   perfil: null, servicios: [], oficina: null, guardias: [], ultimas: {},
-  ruta: null, hoy: RC.fechaLocalHoy(), form: null, bit: null, ctx: null,
+  ruta: null, nuevoRec: false, hoy: RC.fechaLocalHoy(), form: null, bit: null, ctx: null,
   radar: null, firmas: {}, plan: null, histTab: "sup", backTo: "home", guardado: false
 };
 var SECCIONES = RC.SECCIONES;
@@ -386,7 +386,7 @@ function renderHome(){
   for(var i=0;i<activas.length;i++){
     var p = activas[i], done = p.estado === "visitado";
     h += '<div class="stop' + (done ? ' done' : '') + '"><div class="num">' + (done ? '✓' : esc(p.orden)) + '</div><div class="stop-main">' +
-      '<div class="stop-name">' + esc(p.nombre) + '</div>' +
+      '<div class="stop-name">' + esc(p.nombre) + (p.recorrido > 1 ? ' <span class="pill">Recorrido ' + esc(p.recorrido) + '</span>' : '') + '</div>' +
       '<div class="stop-sub">' + esc(p.llegada) + ' – ' + esc(p.salida) + (p.traslado_min ? ' · ' + esc(p.traslado_min) + ' min de traslado' : '') + '</div>';
     if(done){
       var vs = p.visitas || [];
@@ -402,28 +402,38 @@ function renderHome(){
   }
   h += '<div class="card" style="margin-top:14px;"><button class="btn ghost" id="btn-recalc" style="margin-top:0;">↻ Recalcular pendientes desde ahora</button>';
   if(hechas === 0){ h += '<button class="btn ghost" id="btn-rehacer">Rehacer mi ruta</button>'; }
+  else { h += '<button class="btn red" id="btn-nuevo-rec">➕ Armar otro recorrido hoy</button><p class="note" style="margin:6px 2px 0;">Conserva lo que ya visitaste hoy y agrega un recorrido nuevo, saliendo desde ahora.</p>'; }
   h += '</div>';
   el.innerHTML = h; wireHome();
 }
 function wireHome(){
   var el = q("screen-home");
-  var b = q("btn-armar"); if(b) b.addEventListener("click", abrirPlan);
+  var b = q("btn-armar"); if(b) b.addEventListener("click", function(){ abrirPlan(false); });
   var seg = q("prog-seguir"); if(seg) seg.addEventListener("click", reanudarProgreso);
   var des = q("prog-descartar"); if(des) des.addEventListener("click", function(){ if(confirm("¿Descartar la supervisión sin terminar?")){ limpiarProgreso(); S.form = null; renderHome(); } });
   var rc = q("btn-recalc"); if(rc) rc.addEventListener("click", recalcularPendientes);
-  var rh = q("btn-rehacer"); if(rh) rh.addEventListener("click", function(){ if(confirm("Se reemplazará tu ruta de hoy. ¿Continuar?")) abrirPlan(); });
+  var rh = q("btn-rehacer"); if(rh) rh.addEventListener("click", function(){ if(confirm("Se reemplazará tu ruta de hoy. ¿Continuar?")) abrirPlan(false); });
+  var nr = q("btn-nuevo-rec"); if(nr) nr.addEventListener("click", function(){ abrirPlan(true); });
   var bs = el.querySelectorAll("[data-parada]");
   for(var i=0;i<bs.length;i++){ bs[i].addEventListener("click", function(){ abrirParada(this.getAttribute("data-parada")); }); }
 }
 
 /* ---------- armar ruta ---------- */
-function abrirPlan(){
+function abrirPlan(nuevo){
+  S.nuevoRec = !!nuevo;
   if(!S.oficina || typeof S.oficina.lat !== "number"){ alert("La oficina aún no tiene ubicación. Pide a la administración que la capture en la app de RH."); return; }
   var el = q("screen-plan");
-  var h = '<h2>Armar mi ruta de hoy</h2>';
+  var iniDef = "09:00", finDef = "16:00";
+  if(S.nuevoRec){
+    var ahoraMin = Math.ceil(RC.hhmmAMin(horaAhora()) / 5) * 5;
+    iniDef = RC.minAHhmm(Math.min(ahoraMin, 23 * 60));
+    finDef = ahoraMin >= 14 * 60 ? "20:00" : "16:00";
+  }
+  var h = '<h2>' + (S.nuevoRec ? 'Armar otro recorrido de hoy' : 'Armar mi ruta de hoy') + '</h2>';
+  if(S.nuevoRec) h += '<p class="note" style="margin:0 0 10px;">Lo que ya visitaste hoy se conserva. Aquí eliges los servicios del nuevo recorrido.</p>';
   h += '<div class="card"><div class="row3">' +
-    '<div class="field"><label>Salida</label><input type="time" id="pl-ini" value="09:00"></div>' +
-    '<div class="field"><label>Fin</label><input type="time" id="pl-fin" value="16:00"></div>' +
+    '<div class="field"><label>Salida</label><input type="time" id="pl-ini" value="' + iniDef + '"></div>' +
+    '<div class="field"><label>Fin</label><input type="time" id="pl-fin" value="' + finDef + '"></div>' +
     '<div class="field"><label>Min/visita</label><input type="number" id="pl-dur" value="60" min="15" step="5"></div></div>' +
     '<p class="note" style="margin:0;">Sales de: <b>' + esc(S.oficina.nombre) + '</b></p></div>';
   h += '<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;"><b>Servicios a visitar</b><span><button class="btn mini ghost" id="pl-todos">Todos</button> <button class="btn mini ghost" id="pl-ninguno">Ninguno</button></span></div>' +
@@ -433,7 +443,9 @@ function abrirPlan(){
     var s = svc[i], tiene = typeof s.lat === "number" && typeof s.lng === "number";
     var dias = S.ultimas[s.id] ? RC.diasDesde(S.ultimas[s.id], S.hoy) : null;
     var txt = !tiene ? 'Sin ubicación (pide a administración que la capture)' : (dias === null ? 'Sin visitas registradas' : (dias === 0 ? 'Visitado hoy' : 'Última visita hace ' + dias + ' día(s)'));
-    h += '<label class="svc-row"><input type="checkbox" data-svc="' + esc(s.id) + '" ' + (tiene ? 'checked' : 'disabled') + '><div class="sn">' + esc(s.nombre) + '<div class="sd">' + esc(txt) + '</div></div></label>';
+    var yaHoy = S.nuevoRec && visitadoHoy(s.id);
+    if(yaHoy) txt = 'Ya visitado hoy (para otra visita usa "Otra visita" en tu ruta)';
+    h += '<label class="svc-row"><input type="checkbox" data-svc="' + esc(s.id) + '" ' + ((tiene && !yaHoy) ? 'checked' : 'disabled') + '><div class="sn">' + esc(s.nombre) + '<div class="sd">' + esc(txt) + '</div></div></label>';
   }
   if(!svc.length){ h += '<p class="note">No hay servicios capturados todavía.</p>'; }
   h += '</div></div>';
@@ -443,7 +455,12 @@ function abrirPlan(){
   q("pl-todos").addEventListener("click", function(){ marcarTodos(true); });
   q("pl-ninguno").addEventListener("click", function(){ marcarTodos(false); });
   q("pl-calc").addEventListener("click", calcularRuta);
-  q("pl-cancel").addEventListener("click", function(){ showScreen("home"); renderHome(); });
+  q("pl-cancel").addEventListener("click", function(){ S.nuevoRec = false; showScreen("home"); renderHome(); });
+}
+function visitadoHoy(servicioId){
+  var pars = (S.ruta && S.ruta.paradas) ? S.ruta.paradas : [];
+  for(var i=0;i<pars.length;i++){ if(pars[i].servicio_id === servicioId && pars[i].estado === "visitado") return true; }
+  return false;
 }
 function marcarTodos(v){
   var cs = q("pl-lista").querySelectorAll("input[data-svc]");
@@ -495,9 +512,23 @@ function confirmarRuta(){
   var plan = S.plan.plan;
   var aplaz = plan.pendientes.map(function(x){ return { servicio_id: x.id, nombre: x.nombre, lat: x.lat, lng: x.lng, estado: "aplazado", visitas: [] }; });
   var btn = q("pl-ok"); btn.disabled = true; btn.textContent = "Guardando...";
-  guardarRuta(filaRuta(plan.paradas.concat(aplaz))).then(function(r){
+  var paradasFinal = plan.paradas.concat(aplaz), fila;
+  if(S.nuevoRec && S.ruta){
+    /* otro recorrido el mismo día: se conserva lo ya visitado y se agrega el nuevo plan */
+    var previas = paradasOrdenadas().filter(function(p){ return p.estado === "visitado"; });
+    var numRec = 1; previas.forEach(function(p){ if((p.recorrido || 1) > numRec) numRec = p.recorrido; });
+    numRec++;
+    var n = previas.length;
+    plan.paradas.forEach(function(p){ p.orden = ++n; p.recorrido = numRec; });
+    aplaz.forEach(function(p){ p.recorrido = numRec; });
+    fila = filaRuta(previas.concat(plan.paradas, aplaz));
+    fila.hora_inicio = S.ruta.hora_inicio;      /* el día sigue empezando a la hora original */
+  } else {
+    fila = filaRuta(paradasFinal);
+  }
+  guardarRuta(fila).then(function(r){
     if(!r.ok){ btn.disabled = false; btn.textContent = "Confirmar ruta"; alert("No se pudo guardar la ruta: " + r.error); return; }
-    S.plan = null; toast("Ruta guardada"); showScreen("home"); renderHome();
+    S.plan = null; S.nuevoRec = false; toast(S.ruta && S.ruta.paradas.some(function(p){ return p.recorrido > 1; }) ? "Nuevo recorrido guardado" : "Ruta guardada"); showScreen("home"); renderHome();
   });
 }
 function recalcularPendientes(){
