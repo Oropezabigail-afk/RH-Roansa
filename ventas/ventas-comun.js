@@ -24,6 +24,19 @@
     return { subtotal: subtotal, iva: iva, total: total };
   }
 
+  /* Horas / turno de un producto: ahora se capturan horas (8, 12, 24...); los contratos viejos conservan su turno */
+  function textoHoras(p){
+    var h = parseFloat(p && p.horas);
+    if(h > 0) return h + (h === 1 ? " hora" : " horas");
+    return (p && p.turno) ? "turno " + p.turno : "";
+  }
+  function productoValido(p){
+    return (parseInt(p && p.guardias, 10) || 0) > 0 && (parseFloat(p && p.horas) > 0 || !!(p && p.turno));
+  }
+  function descProducto(p){
+    var t = textoHoras(p);
+    return (p.guardias || 0) + " guardia(s)" + (t ? " · " + t : "");
+  }
   function totalGuardias(productos){
     var t = 0;
     (productos || []).forEach(function(p){ t += parseInt(p.guardias, 10) || 0; });
@@ -158,8 +171,11 @@
     v.importe_sin_iva = money(c.subtotal); v.iva = money(c.iva); v.importe_total = money(c.total);
     v.importe_total_letra = montoALetras(c.total); v.importe_sin_iva_letra = montoALetras(c.subtotal);
     v.num_guardias = String(c.num_guardias || totalGuardias(prods));
-    v.productos = prods.map(function(x){ return (x.guardias || 0) + (parseInt(x.guardias,10) === 1 ? " elemento" : " elementos") + " turno " + x.turno; }).join("; ");
-    var turnos = []; prods.forEach(function(x){ if(x.turno && turnos.indexOf(x.turno) === -1) turnos.push(x.turno); });
+    v.productos = prods.map(function(x){
+      var h = parseFloat(x.horas), g = (x.guardias || 0) + (parseInt(x.guardias,10) === 1 ? " elemento" : " elementos");
+      return g + (h > 0 ? " de " + textoHoras(x) : " turno " + x.turno);
+    }).join("; ");
+    var turnos = []; prods.forEach(function(x){ var t = parseFloat(x.horas) > 0 ? textoHoras(x) : x.turno; if(t && turnos.indexOf(t) === -1) turnos.push(t); });
     v.turnos = turnos.join(", ");
     v.fecha_inicio = fmtFecha(c.fecha_inicio);
     v.fecha_fin = c.indeterminado ? "INDETERMINADO" : fmtFecha(c.fecha_fin);
@@ -257,7 +273,7 @@ function montoALetras(monto){
     IVA_TASA: IVA_TASA, SEMAFORO_AMARILLO: SEMAFORO_AMARILLO, SEMAFORO_VERDE: SEMAFORO_VERDE,
     TURNOS: TURNOS, ORIGENES: ORIGENES, MOTIVOS_NO_RENUEVA: MOTIVOS_NO_RENUEVA,
     CAMPOS_FISICA: CAMPOS_FISICA, CAMPOS_MORAL: CAMPOS_MORAL, VARIABLES_CONTRATO_VENTA: VARIABLES_CONTRATO_VENTA, MESES: MESES,
-    calcularImporte: calcularImporte, totalGuardias: totalGuardias, precioPorGuardia: precioPorGuardia,
+    calcularImporte: calcularImporte, totalGuardias: totalGuardias, textoHoras: textoHoras, productoValido: productoValido, descProducto: descProducto, precioPorGuardia: precioPorGuardia,
     semaforo: semaforo, semaforoColor: semaforoColor, semaforoTexto: semaforoTexto,
     hoy: hoy, sumarDias: sumarDias, calcularFin: calcularFin, diasEntre: diasEntre,
     fmtFecha: fmtFecha, fmtFechaCorta: fmtFechaCorta, money: money, textoDuracion: textoDuracion,

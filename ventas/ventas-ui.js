@@ -220,9 +220,8 @@
   function bloqueImporte(host, ini){
     var st = {
       importe_base: ini.importe_base || "", iva_incluido: !!ini.iva_incluido,
-      productos: (ini.productos && ini.productos.length) ? clone(ini.productos) : [{ guardias: "", turno: "" }]
+      productos: (ini.productos && ini.productos.length) ? clone(ini.productos) : [{ guardias: "", horas: "" }]
     };
-    function turnoOpts(t){ return '<option value="">Turno...</option>' + VC.TURNOS.map(function(x){ return '<option' + (x === t ? " selected" : "") + '>' + x + '</option>'; }).join(""); }
     function pintar(){
       var h = '<div class="vt-grid"><div class="vt-f"><label>Importe mensual del contrato ($)</label><input type="number" inputmode="decimal" step="0.01" min="0" data-k="importe" value="' + esc(st.importe_base) + '"></div>' +
         '<div class="vt-f"><label>El importe capturado es</label><select data-k="ivamodo"><option value="0"' + (!st.iva_incluido ? " selected" : "") + '>Antes de IVA (sin IVA)</option><option value="1"' + (st.iva_incluido ? " selected" : "") + '>Con IVA incluido</option></select></div></div>' +
@@ -234,13 +233,14 @@
       pintarProductos(); pintarCalculo();
       host.querySelector('[data-k="importe"]').addEventListener("input", function(){ st.importe_base = this.value; pintarCalculo(); });
       host.querySelector('[data-k="ivamodo"]').addEventListener("change", function(){ st.iva_incluido = this.value === "1"; pintarCalculo(); });
-      host.querySelector('[data-k="addprod"]').addEventListener("click", function(){ st.productos.push({ guardias: "", turno: "" }); pintarProductos(); });
+      host.querySelector('[data-k="addprod"]').addEventListener("click", function(){ st.productos.push({ guardias: "", horas: "" }); pintarProductos(); });
     }
     function pintarProductos(){
       var box = host.querySelector('[data-k="prods"]');
       box.innerHTML = st.productos.map(function(p, i){
         return '<div class="vt-prod"><input type="number" min="1" step="1" inputmode="numeric" placeholder="Guardias" data-i="' + i + '" data-f="guardias" value="' + esc(p.guardias) + '">' +
-          '<select data-i="' + i + '" data-f="turno">' + turnoOpts(p.turno) + '</select>' +
+          '<div><input type="number" min="1" step="any" inputmode="decimal" placeholder="Horas del servicio" data-i="' + i + '" data-f="horas" value="' + esc(p.horas) + '">' +
+          (p.turno && !(parseFloat(p.horas) > 0) ? '<div class="hint" style="margin:2px 0 0;">Antes: turno ' + esc(p.turno) + '. Captura las horas para reemplazarlo.</div>' : '') + '</div>' +
           (st.productos.length > 1 ? '<button type="button" class="vt-btn ghost sm" data-quitar="' + i + '" title="Quitar" style="margin:0;">✕</button>' : '<span></span>') + '</div>';
       }).join("");
       Array.prototype.forEach.call(box.querySelectorAll("[data-f]"), function(inp){
@@ -270,8 +270,11 @@
     return {
       valores: function(){
         var c = calculo();
-        var prods = st.productos.filter(function(p){ return (parseInt(p.guardias, 10) || 0) > 0 || p.turno; })
-          .map(function(p){ return { guardias: parseInt(p.guardias, 10) || 0, turno: p.turno || "" }; });
+        var prods = st.productos.filter(function(p){ return (parseInt(p.guardias, 10) || 0) > 0 || parseFloat(p.horas) > 0 || p.turno; })
+          .map(function(p){
+            var h = parseFloat(p.horas) > 0 ? parseFloat(p.horas) : 0;
+            return { guardias: parseInt(p.guardias, 10) || 0, horas: h || "", turno: h ? "" : (p.turno || "") };
+          });
         return { importe_base: numIn(st.importe_base), iva_incluido: st.iva_incluido, subtotal: c.imp.subtotal, iva: c.imp.iva, total: c.imp.total,
                  productos: prods, num_guardias: VC.totalGuardias(prods), precio_guardia: c.precio, semaforo: c.sem };
       }
@@ -426,7 +429,7 @@
     if(modo === "editar" && d.estatus === "cerrado" && !cierre){ aviso("Este cliente ya está cerrado: la fecha de cierre es obligatoria.", true); return; }
     if(cerrado){
       if(!(imp.importe_base > 0)){ aviso("Para cerrar, captura el importe del contrato.", true); return; }
-      if(!imp.productos.length || imp.productos.some(function(p){ return !(p.guardias > 0) || !p.turno; })){ aviso("Para cerrar, captura número de guardias y turno de cada producto.", true); return; }
+      if(!imp.productos.length || imp.productos.some(function(p){ return !VC.productoValido(p); })){ aviso("Para cerrar, captura número de guardias y horas de cada producto.", true); return; }
       if(!per.fecha_inicio){ aviso("Para cerrar, captura el inicio del contrato.", true); return; }
       if(!per.indeterminado && !per.fecha_fin){ aviso("Para cerrar, elige “Indeterminado” o la duración del contrato (días, meses o años).", true); return; }
       if(!val("#f-dirserv")){ aviso("Para cerrar, captura la dirección del servicio.", true); return; }
@@ -512,7 +515,7 @@
     h += '<div class="vt-card"><h3 style="margin-top:0;">Contrato</h3><dl class="vt-kv">' +
       kv("Vendedor", esc(c.vendedor_nombre)) + kv("Prospección", VC.fmtFecha(c.fecha_prospeccion)) + kv("Cierre", VC.fmtFecha(c.fecha_cierre)) +
       kv("Importe sin IVA", VC.money(c.subtotal)) + kv("IVA", VC.money(c.iva)) + kv("Total con IVA", "<b>" + VC.money(c.total) + "</b>") +
-      kv("Producto", (c.productos || []).map(function(p){ return esc(p.guardias + " guardia(s) · " + p.turno); }).join("<br>")) +
+      kv("Producto", (c.productos || []).map(function(p){ return esc(VC.descProducto(p)); }).join("<br>")) +
       kv("Inicio", VC.fmtFecha(c.fecha_inicio)) +
       kv("Término", c.indeterminado ? "Indeterminado" : VC.fmtFecha(c.fecha_fin)) +
       kv("Vigencia", c.indeterminado ? "" : esc(VC.textoDuracion(c.dur_anios, c.dur_meses, c.dur_dias))) +
@@ -638,7 +641,7 @@
     $("#r-crear").addEventListener("click", function(){
       var btn = this, imp = bImp.valores(), per = bPer.valores();
       if(!(imp.importe_base > 0)){ aviso("Captura el importe.", true); return; }
-      if(!imp.productos.length || imp.productos.some(function(p){ return !(p.guardias > 0) || !p.turno; })){ aviso("Captura guardias y turno de cada producto.", true); return; }
+      if(!imp.productos.length || imp.productos.some(function(p){ return !VC.productoValido(p); })){ aviso("Captura guardias y horas de cada producto.", true); return; }
       if(!per.fecha_inicio || (!per.indeterminado && !per.fecha_fin)){ aviso("Captura el inicio y la duración (o indeterminado).", true); return; }
       btn.disabled = true; aviso("Guardando...", false);
       var nuevo = clone(c);
@@ -664,7 +667,7 @@
       '<div id="vt-msg" style="min-height:18px;font-size:13.5px;font-weight:600;"></div>' +
       '<div class="vt-card"><div id="vt-imp"></div></div>' +
       '<div class="vt-card"><div class="vt-grid"><div class="vt-f"><label>Fecha de la actualización</label><input type="date" id="u-fecha" value="' + VC.hoy() + '"></div>' +
-      '<div class="vt-f"><label>Razón de la actualización *</label><textarea id="u-motivo" placeholder="Ej. Incremento anual pactado, se agregó un guardia en turno nocturno..."></textarea></div></div></div>' +
+      '<div class="vt-f"><label>Razón de la actualización *</label><textarea id="u-motivo" placeholder="Ej. Incremento anual pactado, se agregó un guardia de 12 horas..."></textarea></div></div></div>' +
       '<button class="vt-btn red" id="u-guardar">Guardar actualización</button><button class="vt-btn ghost" data-a="volver">Cancelar</button></div>';
     S.host.innerHTML = h;
     var bImp = bloqueImporte($("#vt-imp"), c);
@@ -672,7 +675,7 @@
     $("#u-guardar").addEventListener("click", function(){
       var btn = this, imp = bImp.valores(), motivo = val("#u-motivo");
       if(!(imp.importe_base > 0)){ aviso("Captura el nuevo importe.", true); return; }
-      if(!imp.productos.length || imp.productos.some(function(p){ return !(p.guardias > 0) || !p.turno; })){ aviso("Captura guardias y turno de cada producto.", true); return; }
+      if(!imp.productos.length || imp.productos.some(function(p){ return !VC.productoValido(p); })){ aviso("Captura guardias y horas de cada producto.", true); return; }
       if(!motivo){ aviso("Escribe la razón de la actualización.", true); return; }
       btn.disabled = true; aviso("Guardando...", false);
       var hist = { cliente_id: c.id, fecha: val("#u-fecha") || VC.hoy(), motivo: motivo, importe_anterior: c.subtotal, importe_nuevo: imp.subtotal,

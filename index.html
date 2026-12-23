@@ -1171,10 +1171,10 @@ function renderVentasAdminView(el){
 }
 
 /* ---- Notificaciones del Panel: cierres/renovaciones de Ventas y contratos por vencer (30 días).
-   No llevan importes: solo lo necesario para contratar (servicio, guardias, turnos, inicio, dirección). ---- */
+   No llevan importes: solo lo necesario para contratar (servicio, guardias, horas, inicio, dirección). ---- */
 function detalleAvisoHTML(prods, numGuardias, inicio, direccion){
   var partes = [];
-  var lista = (prods || []).map(function(p){ return p.guardias + " guardia(s) turno " + p.turno; }).join("; ");
+  var lista = (prods || []).map(function(p){ var h = parseFloat(p.horas); return p.guardias + " guardia(s) " + (h > 0 ? "de " + h + (h === 1 ? " hora" : " horas") : "turno " + p.turno); }).join("; ");
   if(lista) partes.push("<b>Personal:</b> " + esc(lista));
   else if(numGuardias) partes.push("<b>Guardias:</b> " + esc(numGuardias));
   if(inicio) partes.push("<b>Inicio:</b> " + esc(fmtDate(inicio)));
