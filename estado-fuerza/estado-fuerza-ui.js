@@ -181,7 +181,8 @@
         '<div class="ef-f"><label>Tipo</label><select id="vf-tipo"><option value="actual">Vacante actual</option><option value="proxima">Próxima vacante</option></select></div>' +
         '<div class="ef-f"><label>Empresa</label><select id="vf-emp"><option>ROANSA</option><option>SPG</option></select></div>' +
         '<div class="ef-f"><label>Servicio</label><input id="vf-srv" list="vf-srvs" placeholder="Elige o escribe"><datalist id="vf-srvs">' + S.servicios.map(function(s){ return '<option value="' + esc(s) + '">'; }).join("") + '</datalist></div>' +
-        '<div class="ef-f"><label>Turno</label><select id="vf-turno"><option value="">—</option>' + EF.TURNOS.map(function(t){ return '<option>' + t + '</option>'; }).join("") + '</select></div>' +
+        '<div class="ef-f"><label>Turno</label><select id="vf-turno"><option value="">—</option>' + EF.TURNOS.map(function(t){ return '<option>' + t + '</option>'; }).join("") + '<option value="__horas">Por horas…</option></select>' +
+          '<input id="vf-horas" type="number" min="1" step="0.5" placeholder="¿Cuántas horas?" style="display:none;margin-top:6px;"></div>' +
         '<div class="ef-f"><label>Cantidad de guardias</label><input id="vf-cant" type="number" min="1" value="1"></div>' +
         '<div class="ef-f"><label>Motivo</label><select id="vf-mot"><option value="cambio">Cambio</option><option value="servicio_nuevo">Servicio nuevo</option><option value="posicion_descubierta">Posición descubierta</option></select></div>' +
         '<div class="ef-f"><label>Fecha estimada de inicio</label><input id="vf-fecha" type="date"></div>' +
@@ -262,8 +263,14 @@
     if(!srv){ msg("Escribe o elige el servicio.", true); return; }
     var cant = parseInt(val("#vf-cant"), 10);
     if(!(cant >= 1)){ msg("La cantidad debe ser 1 o más.", true); return; }
+    var turno = val("#vf-turno") || null;
+    if(turno === "__horas"){
+      var hrs = parseFloat(val("#vf-horas"));
+      if(!(hrs > 0)){ msg("Escribe cuántas horas dura el turno.", true); return; }
+      turno = String(hrs).replace(/\.0$/, "") + (hrs === 1 ? " hora" : " horas");
+    }
     var fila = {
-      tipo: val("#vf-tipo"), empresa: val("#vf-emp"), servicio: srv, turno: val("#vf-turno") || null,
+      tipo: val("#vf-tipo"), empresa: val("#vf-emp"), servicio: srv, turno: turno,
       cantidad: cant, motivo: val("#vf-mot"), fecha_estimada: val("#vf-fecha") || null, nota: val("#vf-nota") || null, activa: true
     };
     msg("Guardando...");
@@ -357,6 +364,10 @@
     S.host.addEventListener("change", function(ev){
       var t = ev.target;
       if(t.id === "ef-st"){ ajustarDoblete(); }
+      else if(t.id === "vf-turno"){
+        var hi = S.host.querySelector("#vf-horas");
+        if(hi){ hi.style.display = t.value === "__horas" ? "" : "none"; if(t.value === "__horas") hi.focus(); }
+      }
       else if(t.id === "ef-fecha"){ if(t.value) cambiarFecha(t.value); }
       else if(t.id === "ef-fe"){ S.fEmp = t.value; pintar(); }
       else if(t.id === "ef-cub"){
