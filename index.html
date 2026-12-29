@@ -1111,7 +1111,8 @@ function cargarScriptUnaVez(url){
   if(_scriptsCargados[url]) return _scriptsCargados[url];
   _scriptsCargados[url] = new Promise(function(resolve, reject){
     var s = document.createElement("script");
-    s.src = url; s.onload = resolve;
+    s.src = /^https?:/.test(url) ? url : url + "?v=" + Date.now(); /* módulos propios: siempre la versión más reciente */
+    s.onload = resolve;
     s.onerror = function(){ delete _scriptsCargados[url]; reject(new Error("No se pudo cargar " + url)); };
     document.head.appendChild(s);
   });
