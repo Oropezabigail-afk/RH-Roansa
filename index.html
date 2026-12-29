@@ -571,10 +571,21 @@ function opcionesServicioHTML(actual){
   }
   return html;
 }
+/* Descarga un archivo de Storage SIEMPRE fresco (sin usar la copia guardada en el navegador).
+   Si se reemplaza un machote, así el contrato sale con la versión nueva y no con la anterior. */
+function descargarFresco(path){
+  return sb.storage.from("documentos").createSignedUrl(path, 120).then(function(r){
+    if(r.error || !r.data) return { data: null, error: r.error || { message: "No se pudo preparar la descarga." } };
+    return fetch(r.data.signedUrl, { cache: "no-store" }).then(function(resp){
+      if(!resp.ok) return { data: null, error: { message: "Object not found" } };
+      return resp.blob().then(function(b){ return { data: b, error: null }; });
+    });
+  }).catch(function(err){ return { data: null, error: { message: (err && err.message) || String(err) } }; });
+}
 function subirMachoteContrato(empresa, tipo, blobOrFile, nombreArchivo, cb){
   if(!sb || !esSuperAdmin()){ if(cb) cb(false, "Sin permiso."); return; }
   var path = "machotes/" + empresa + "_" + tipo + ".docx";
-  sb.storage.from("documentos").upload(path, blobOrFile, { upsert: true, contentType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" }).then(function(res){
+  sb.storage.from("documentos").upload(path, blobOrFile, { upsert: true, cacheControl: "0", contentType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" }).then(function(res){
     if(res.error){ if(cb) cb(false, res.error.message); return; }
     var row = { id: empresa + "_" + tipo, empresa: empresa, tipo: tipo, storage_path: path, nombre_original: nombreArchivo || "" };
     sb.from("machotes").upsert(row).then(function(res2){
@@ -2383,7 +2394,7 @@ function renderContratoView(el, id){
     btn.disabled = true;
     byId("contratoStatus").style.color = "#2e9e4c";
     byId("contratoStatus").textContent = "Generando...";
-    sb.storage.from("documentos").download(slot.storage_path).then(function(res){
+    descargarFresco(slot.storage_path).then(function(res){
       if(res.error || !res.data){
         btn.disabled = false;
         byId("contratoStatus").style.color = "#c8202f";
@@ -2501,7 +2512,7 @@ function wireMachoteBox(empresa){
           var slot = state.machotes[empresa][tipoKey];
           if(!slot) return;
           descargarBtn.disabled = true;
-          sb.storage.from("documentos").download(slot.storage_path).then(function(res){
+          descargarFresco(slot.storage_path).then(function(res){
             descargarBtn.disabled = false;
             if(res.error || !res.data){ alert("No se pudo descargar el machote: " + (res.error ? res.error.message : "")); return; }
             downloadBlob(res.data, "Machote_" + empresa + "_" + tipoKey + ".docx");

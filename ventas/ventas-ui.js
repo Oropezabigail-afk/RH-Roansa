@@ -699,7 +699,16 @@
   function generarContrato(c, btn){
     var emp = (X.empresas || {})[c.empresa] || {};
     btn.disabled = true; aviso("Generando contrato...", false);
-    Promise.all([cargarLibsDocx(), X.sb.storage.from("documentos").download("machotes/" + c.empresa + "_VENTA.docx")]).then(function(res){
+    function frescoMachote(path){
+      return X.sb.storage.from("documentos").createSignedUrl(path, 120).then(function(r){
+        if(r.error || !r.data) return { data: null, error: r.error || { message: "No se pudo preparar la descarga." } };
+        return fetch(r.data.signedUrl, { cache: "no-store" }).then(function(resp){
+          if(!resp.ok) return { data: null, error: { message: "Object not found" } };
+          return resp.blob().then(function(b){ return { data: b, error: null }; });
+        });
+      }).catch(function(err){ return { data: null, error: { message: (err && err.message) || String(err) } }; });
+    }
+    Promise.all([cargarLibsDocx(), frescoMachote("machotes/" + c.empresa + "_VENTA.docx")]).then(function(res){
       var dl = res[1];
       if(dl.error || !dl.data) throw new Error("Todavía no hay un machote de contrato de venta cargado para " + c.empresa + ". Pídele a Recursos Humanos que lo suba en la sección Machotes.");
       return dl.data.arrayBuffer();
