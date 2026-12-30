@@ -241,3 +241,9 @@ Cuando termines cada bloque: dime qué archivos cambiaron, qué migración SQL d
 - Guarda este archivo. Para recrear la plataforma en un proyecto nuevo, pega solo el bloque "Mensaje para copiar y pegar".
 - Lo único que debes cambiar en un proyecto nuevo es la URL y la *publishable key* de Supabase, y subir tu logo real.
 - Esta versión reemplaza a `Prompt_Maestro_App_RH.md` y a la v2: ya incluye Recorridos, Ventas, los seis perfiles con permisos por sección (Super administrador, Observador, Coordinadora general, Auxiliar administrativo, Ventas y Supervisor), Reclutamiento, las notificaciones, el machote de venta, la renovación como línea de tiempo, el duplicado de cliente y la lista desplegable de SERVICIO.
+
+### Ventas · Contrato adjunto y Adendums (migración 26)
+- Tablas `ventas_contratos_archivos` (varios contratos firmados por cliente) y `ventas_adendums` (fecha, motivo, archivo opcional, `antes`/`despues` jsonb con importe, guardias, productos [guardias+horas] y fecha de fin/indeterminado).
+- En el detalle del cliente (`ventas-ui.js`): tarjetas "Contrato firmado (archivos)" y "Adendums"; botón "Nuevo adendum" solo para cliente cerrado, contrato vigente y quien puede editar (admin o vendedor dueño). Observador solo consulta.
+- Al guardar un adendum se actualiza `clientes_ventas` con los nuevos valores (monto/guardias/horas/fecha fin, semáforo recalculado) y el adendum queda en la tarjeta y en la línea de tiempo con "antes → después".
+- Archivos en `documentos/ventas/<vendedor_id>/<cliente_id>/contrato_* | adendum_*` (mismas políticas de Storage de la migración 19). Sin botones de borrar.

@@ -117,6 +117,7 @@
     if(S.vista === "form") return vistaForm(S.formCtx);
     if(S.vista === "detalle") return vistaDetalle(porId(S.actual));
     if(S.vista === "actualizar") return vistaActualizar(porId(S.actual));
+    if(S.vista === "adendum") return vistaAdendum(porId(S.actual));
     if(S.vista === "renovar") return vistaRenovar(porId(S.actual), S.renModo);
   }
 
@@ -238,14 +239,27 @@
     function pintarProductos(){
       var box = host.querySelector('[data-k="prods"]');
       box.innerHTML = st.productos.map(function(p, i){
+        var porHoras = parseFloat(p.horas) > 0 || p._ph;
+        var opts = '<option value="">Turno / horas…</option>' + VC.TURNOS.map(function(t){ return '<option' + (!porHoras && p.turno === t ? " selected" : "") + '>' + t + '</option>'; }).join("") +
+          '<option value="__horas"' + (porHoras ? " selected" : "") + '>Por horas…</option>';
+        var viejo = !porHoras && p.turno && VC.TURNOS.indexOf(p.turno) < 0 ? '<option selected>' + esc(p.turno) + '</option>' : "";
         return '<div class="vt-prod"><input type="number" min="1" step="1" inputmode="numeric" placeholder="Guardias" data-i="' + i + '" data-f="guardias" value="' + esc(p.guardias) + '">' +
-          '<div><input type="number" min="1" step="any" inputmode="decimal" placeholder="Horas del servicio" data-i="' + i + '" data-f="horas" value="' + esc(p.horas) + '">' +
-          (p.turno && !(parseFloat(p.horas) > 0) ? '<div class="hint" style="margin:2px 0 0;">Antes: turno ' + esc(p.turno) + '. Captura las horas para reemplazarlo.</div>' : '') + '</div>' +
+          '<div><select data-i="' + i + '" data-sel="1">' + opts.replace('<option value="__horas"', viejo + '<option value="__horas"') + '</select>' +
+          '<input type="number" min="1" step="any" inputmode="decimal" placeholder="¿Cuántas horas?" data-i="' + i + '" data-f="horas" value="' + esc(p.horas) + '" style="margin-top:6px;' + (porHoras ? "" : "display:none;") + '"></div>' +
           (st.productos.length > 1 ? '<button type="button" class="vt-btn ghost sm" data-quitar="' + i + '" title="Quitar" style="margin:0;">✕</button>' : '<span></span>') + '</div>';
       }).join("");
       Array.prototype.forEach.call(box.querySelectorAll("[data-f]"), function(inp){
-        inp.addEventListener(inp.tagName === "SELECT" ? "change" : "input", function(){
+        inp.addEventListener("input", function(){
           st.productos[+inp.getAttribute("data-i")][inp.getAttribute("data-f")] = inp.value; pintarCalculo();
+        });
+      });
+      Array.prototype.forEach.call(box.querySelectorAll("[data-sel]"), function(sel){
+        sel.addEventListener("change", function(){
+          var p = st.productos[+sel.getAttribute("data-i")];
+          var hi = sel.parentNode.querySelector('[data-f="horas"]');
+          if(sel.value === "__horas"){ p._ph = true; p.turno = ""; hi.style.display = ""; hi.focus(); }
+          else { p._ph = false; p.turno = sel.value; p.horas = ""; hi.value = ""; hi.style.display = "none"; }
+          pintarCalculo();
         });
       });
       Array.prototype.forEach.call(box.querySelectorAll("[data-quitar]"), function(b){
@@ -521,6 +535,10 @@
       kv("Vigencia", c.indeterminado ? "" : esc(VC.textoDuracion(c.dur_anios, c.dur_meses, c.dur_dias))) +
       kv("Estado", pillVigencia(c)) + '</dl></div>';
 
+    h += '<div class="vt-card"><h3 style="margin-top:0;">Contrato firmado (archivos)</h3><div id="vt-ctos" class="sub">Cargando...</div>' +
+      (editable ? '<div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;"><input type="file" id="ct-file" accept=".pdf,.doc,.docx,image/*"><button class="vt-btn sm" data-a="subir-ct" style="margin:0;">Adjuntar contrato</button></div>' : '') + '</div>';
+    h += '<div class="vt-card"><h3 style="margin-top:0;">Adendums</h3><div id="vt-adds" class="sub">Cargando...</div>' +
+      (editable && c.estatus === "cerrado" && esVigente ? '<div style="margin-top:8px;"><button class="vt-btn red" data-a="adendum" style="margin:0;">➕ Nuevo adendum</button></div>' : '') + '</div>';
     h += '<div class="vt-card"><h3 style="margin-top:0;">Cliente y servicio</h3><dl class="vt-kv">' +
       kv("Contacto", esc(c.contacto_nombre)) + kv("Correo", esc(c.contacto_correo)) + kv("Teléfono", esc(c.contacto_telefono)) + kv("Sitio web", esc(c.sitio_web)) +
       kv("Dirección del servicio", esc(c.direccion_servicio)) +
@@ -554,6 +572,8 @@
     var be = $('[data-a="editar"]'); if(be) be.addEventListener("click", function(){ abrirForm(c, "editar"); });
     var bd = $('[data-a="duplicar"]'); if(bd) bd.addEventListener("click", function(){ S.formCtx = { c: c, modo: "nuevo", dup: true }; S.vista = "form"; render(); window.scrollTo && window.scrollTo(0, 0); });
     var ba = $('[data-a="actualizar"]'); if(ba) ba.addEventListener("click", function(){ S.vista = "actualizar"; render(); });
+    var bad = $('[data-a="adendum"]'); if(bad) bad.addEventListener("click", function(){ S.vista = "adendum"; render(); window.scrollTo && window.scrollTo(0, 0); });
+    var bsc = $('[data-a="subir-ct"]'); if(bsc) bsc.addEventListener("click", function(){ subirContrato(c, bsc); });
     var bc = $('[data-a="contrato"]'); if(bc) bc.addEventListener("click", function(){ generarContrato(c, bc); });
     var bs = $('[data-a="estudio"]'); if(bs) bs.addEventListener("click", function(ev){
       ev.preventDefault();
@@ -568,7 +588,7 @@
   }
 
   /* Línea de tiempo: contratos (inicial y renovaciones) + actualizaciones de precio/elementos */
-  function pintarLinea(c, cad, ups){
+  function pintarLinea(c, cad, ups, adds){
     var box = $("#vt-hist"); if(!box) return;
     var ev = [];
     cad.forEach(function(k, i){
@@ -583,6 +603,9 @@
         '<br>Importe: ' + VC.money(a.importe_anterior) + ' → <b>' + VC.money(a.importe_nuevo) + '</b> · Guardias: ' + (a.guardias_anterior == null ? "-" : a.guardias_anterior) + ' → <b>' + (a.guardias_nuevo == null ? "-" : a.guardias_nuevo) +
         '</b><br><span style="color:#5D6D7E;">Razón: ' + esc(a.motivo) + '</span>' });
     });
+    (adds || []).forEach(function(a){
+      ev.push({ f: a.fecha, tipo: "u", o: 1, html: htmlAdendum(a, false) });
+    });
     ev.sort(function(x, y){ return (y.f || "").localeCompare(x.f || "") || (y.o - x.o); });
     box.innerHTML = ev.map(function(e){
       return '<div class="it ' + (e.tipo === "u" ? "upd" : "") + (e.id === c.id ? " cur" : "") + '"><div' + (e.tipo === "c" && e.id !== c.id ? ' class="clic" data-ir="' + esc(e.id) + '"' : "") + '>' + e.html + '</div></div>';
@@ -590,11 +613,125 @@
     $$("[data-ir]", box).forEach(function(n){ n.addEventListener("click", function(){ S.actual = n.getAttribute("data-ir"); render(); }); });
   }
   function cargarHistorial(c, cad){
-    pintarLinea(c, cad, []);
+    pintarLinea(c, cad, [], []);
     var ids = cad.map(function(k){ return k.id; });
-    X.sb.from("ventas_actualizaciones").select("*").in("cliente_id", ids).order("created_at", { ascending: false }).then(function(r){
-      if(r.error) return;
-      pintarLinea(c, cad, r.data || []);
+    var pUp = X.sb.from("ventas_actualizaciones").select("*").in("cliente_id", ids).order("created_at", { ascending: false });
+    var pAd = X.sb.from("ventas_adendums").select("*").in("cliente_id", ids).order("created_at", { ascending: false });
+    var pCt = X.sb.from("ventas_contratos_archivos").select("*").eq("cliente_id", c.id).order("created_at", { ascending: false });
+    Promise.all([pUp, pAd, pCt]).then(function(res){
+      var ups = res[0].error ? [] : (res[0].data || []);
+      var adds = res[1].error ? [] : (res[1].data || []);
+      var ctos = res[2].error ? [] : (res[2].data || []);
+      pintarLinea(c, cad, ups, adds);
+      pintarArchivos(c, ctos, adds.filter(function(a){ return a.cliente_id === c.id; }), !!(res[1].error || res[2].error));
+    });
+  }
+
+  /* ---- contrato adjunto y adendums ---- */
+  function nombreSeguro(n){ return String(n || "archivo").replace(/[^A-Za-z0-9._-]+/g, "_").slice(-80); }
+  function subirArchivo(c, carpeta, archivo){
+    var ruta = "ventas/" + (c.vendedor_id || X.user.id) + "/" + c.id + "/" + carpeta + "_" + Date.now() + "_" + nombreSeguro(archivo.name);
+    return X.sb.storage.from("documentos").upload(ruta, archivo, { contentType: archivo.type || "application/octet-stream", upsert: false }).then(function(r){
+      if(r.error) throw new Error("No se pudo subir el archivo: " + r.error.message);
+      return ruta;
+    });
+  }
+  function enlaceArchivo(path, nombre){
+    return '<a href="#" data-abrir="' + esc(path) + '">📎 ' + esc(nombre || "Abrir archivo") + '</a>';
+  }
+  function cambiosAdendum(a){
+    var an = a.antes || {}, de = a.despues || {}, l = [];
+    function fin(o){ return o.indeterminado ? "Indeterminado" : (VC.fmtFechaCorta(o.fecha_fin) || "sin fecha"); }
+    function prods(o){ return (o.productos || []).map(function(p){ return VC.descProducto(p); }).join(" + ") || "-"; }
+    if(an.subtotal !== de.subtotal) l.push("Importe sin IVA: " + VC.money(an.subtotal) + " → <b>" + VC.money(de.subtotal) + "</b>");
+    if(an.num_guardias !== de.num_guardias) l.push("Guardias: " + (an.num_guardias == null ? "-" : an.num_guardias) + " → <b>" + (de.num_guardias == null ? "-" : de.num_guardias) + "</b>");
+    if(prods(an) !== prods(de)) l.push("Servicio / horas: " + esc(prods(an)) + " → <b>" + esc(prods(de)) + "</b>");
+    if(fin(an) !== fin(de)) l.push("Fecha de finalización: " + fin(an) + " → <b>" + fin(de) + "</b>");
+    return l;
+  }
+  function htmlAdendum(a, enTarjeta){
+    var l = cambiosAdendum(a);
+    return '<b>Adendum</b> · ' + VC.fmtFechaCorta(a.fecha) + ' · ' + esc(a.usuario_nombre || "") +
+      (l.length ? '<br>' + l.join("<br>") : "") +
+      '<br><span style="color:#5D6D7E;">' + esc(a.motivo) + '</span>' +
+      (a.archivo_path ? '<br>' + enlaceArchivo(a.archivo_path, a.archivo_nombre) : "");
+  }
+  function pintarArchivos(c, ctos, adds, fallo){
+    var bc = $("#vt-ctos"), ba = $("#vt-adds");
+    if(fallo){
+      var m = '<span style="color:#b9770e;">No se pudo leer esta sección. ¿Ya corriste la migración 26 en Supabase?</span>';
+      if(bc) bc.innerHTML = m; if(ba) ba.innerHTML = m; return;
+    }
+    if(bc) bc.innerHTML = ctos.length ? ctos.map(function(k){
+      return '<div style="margin:3px 0;">' + enlaceArchivo(k.storage_path, k.nombre_archivo) + ' <span style="color:#7f8c8d;font-size:12px;">· ' + VC.fmtFechaCorta((k.created_at || "").slice(0, 10)) + ' · ' + esc(k.usuario_nombre || "") + '</span></div>';
+    }).join("") : "Sin contrato adjunto.";
+    if(ba) ba.innerHTML = adds.length ? adds.map(function(a){ return '<div style="margin:0 0 10px;font-size:13.5px;color:#2c3e50;">' + htmlAdendum(a, true) + '</div>'; }).join("") : "Sin adendums.";
+    $$("[data-abrir]").forEach(function(n){
+      n.addEventListener("click", function(ev){
+        ev.preventDefault();
+        X.sb.storage.from("documentos").createSignedUrl(n.getAttribute("data-abrir"), 600).then(function(r){
+          if(r.error || !r.data){ aviso("No se pudo abrir el archivo: " + (r.error ? r.error.message : ""), true); return; }
+          root.open(r.data.signedUrl, "_blank");
+        });
+      });
+    });
+  }
+  function subirContrato(c, btn){
+    var f = $("#ct-file") && $("#ct-file").files[0];
+    if(!f){ aviso("Elige primero el archivo del contrato.", true); return; }
+    btn.disabled = true; aviso("Subiendo...", false);
+    subirArchivo(c, "contrato", f).then(function(ruta){
+      return X.sb.from("ventas_contratos_archivos").insert({ cliente_id: c.id, nombre_archivo: f.name, storage_path: ruta, usuario_id: X.user.id, usuario_nombre: X.user.nombre });
+    }).then(function(r){
+      if(r.error) throw new Error(r.error.message);
+      return recargarYVer("detalle", c.id);
+    }).then(function(){ aviso("Contrato adjuntado.", false); })
+      .catch(function(e){ btn.disabled = false; aviso(e.message || String(e), true); });
+  }
+  function vistaAdendum(c){
+    if(!c){ S.vista = "lista"; return render(); }
+    var h = '<div class="vt"><button class="vt-back" data-a="volver">← Volver</button><h2>Nuevo adendum</h2>' +
+      '<p class="sub">' + esc(c.cliente_nombre) + ' · ' + esc(c.servicio_nombre) + '. Modifica solo lo que cambia; al guardar, el cliente queda con los nuevos datos y el adendum con su historial.</p>' +
+      '<div class="vt-card"><div class="sub">Actual: <b>' + VC.money(c.subtotal) + '</b> sin IVA · ' + (c.productos || []).map(function(p){ return esc(VC.descProducto(p)); }).join(" + ") +
+      ' · Termina: <b>' + (c.indeterminado ? "Indeterminado" : (VC.fmtFecha(c.fecha_fin) || "sin fecha")) + '</b></div></div>' +
+      '<div id="vt-msg" style="min-height:18px;font-size:13.5px;font-weight:600;"></div>' +
+      '<div class="vt-card"><h3 style="margin-top:0;">Monto, guardias y horas</h3><div id="vt-imp"></div></div>' +
+      '<div class="vt-card"><h3 style="margin-top:0;">Fecha de finalización</h3><div class="vt-grid">' +
+      '<div class="vt-f"><label>Nueva fecha de finalización</label><input type="date" id="a-fin" value="' + esc(c.fecha_fin || "") + '"></div>' +
+      '<div class="vt-f"><label>&nbsp;</label><label style="font-weight:600;"><input type="checkbox" id="a-ind"' + (c.indeterminado ? " checked" : "") + '> Contrato indeterminado</label></div></div></div>' +
+      '<div class="vt-card"><div class="vt-grid"><div class="vt-f"><label>Fecha del adendum</label><input type="date" id="a-fecha" value="' + VC.hoy() + '"></div>' +
+      '<div class="vt-f"><label>Archivo del adendum (PDF, Word o imagen)</label><input type="file" id="a-file" accept=".pdf,.doc,.docx,image/*"></div>' +
+      '<div class="vt-f"><label>Motivo / descripción del adendum *</label><textarea id="a-motivo" placeholder="Ej. Se amplía el servicio a 2 guardias de 12 horas y se extiende la vigencia."></textarea></div></div></div>' +
+      '<button class="vt-btn red" id="a-guardar">Guardar adendum</button><button class="vt-btn ghost" data-a="volver">Cancelar</button></div>';
+    S.host.innerHTML = h;
+    var bImp = bloqueImporte($("#vt-imp"), c);
+    function sincronizar(){ $("#a-fin").disabled = $("#a-ind").checked; }
+    $("#a-ind").addEventListener("change", sincronizar); sincronizar();
+    $$('[data-a="volver"]').forEach(function(b){ b.addEventListener("click", function(){ S.vista = "detalle"; render(); }); });
+    $("#a-guardar").addEventListener("click", function(){
+      var btn = this, imp = bImp.valores(), motivo = val("#a-motivo"), archivo = $("#a-file").files[0];
+      var ind = $("#a-ind").checked, fin = ind ? null : (val("#a-fin") || null);
+      if(!(imp.importe_base > 0)){ aviso("Captura el importe del contrato.", true); return; }
+      if(!imp.productos.length || imp.productos.some(function(p){ return !VC.productoValido(p); })){ aviso("Captura guardias y horas de cada producto.", true); return; }
+      if(!ind && !fin){ aviso("Elige la fecha de finalización o marca “indeterminado”.", true); return; }
+      if(!motivo){ aviso("Escribe el motivo o descripción del adendum.", true); return; }
+      var antes = { importe_base: c.importe_base, subtotal: c.subtotal, iva: c.iva, total: c.total, productos: c.productos || [], num_guardias: c.num_guardias, fecha_fin: c.fecha_fin || null, indeterminado: !!c.indeterminado };
+      var despues = { importe_base: imp.importe_base, subtotal: imp.subtotal, iva: imp.iva, total: imp.total, productos: imp.productos, num_guardias: imp.num_guardias, fecha_fin: fin, indeterminado: ind };
+      if(!archivo && !cambiosAdendum({ antes: antes, despues: despues }).length){ aviso("No hay cambios ni archivo: modifica algo o adjunta el adendum.", true); return; }
+      btn.disabled = true; aviso("Guardando...", false);
+      var pSub = archivo ? subirArchivo(c, "adendum", archivo) : Promise.resolve(null);
+      pSub.then(function(ruta){
+        return X.sb.from("ventas_adendums").insert({ cliente_id: c.id, fecha: val("#a-fecha") || VC.hoy(), motivo: motivo,
+          archivo_nombre: archivo ? archivo.name : null, archivo_path: ruta, antes: antes, despues: despues, usuario_id: X.user.id, usuario_nombre: X.user.nombre });
+      }).then(function(r){
+        if(r.error) throw new Error(r.error.message);
+        var cambios = clone(imp); cambios.fecha_fin = fin; cambios.indeterminado = ind;
+        if(ind){ cambios.dur_dias = 0; cambios.dur_meses = 0; cambios.dur_anios = 0; }
+        return X.sb.from("clientes_ventas").update(cambios).eq("id", c.id);
+      }).then(function(r2){
+        if(r2.error) throw new Error(r2.error.message);
+        return recargarYVer("detalle", c.id);
+      }).catch(function(e){ btn.disabled = false; aviso(e.message || String(e), true); });
     });
   }
 
